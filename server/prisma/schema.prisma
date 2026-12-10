@@ -1,0 +1,7 @@
+generator client { provider = "prisma-client-js" }
+datasource db { provider = "postgresql" url = env("DATABASE_URL") }
+model User { id String @id @default(cuid()) telegramId String @unique username String? firstName String? coins Int @default(0) completedLevels Int @default(0) totalPlaySeconds BigInt @default(0) createdAt DateTime @default(now()) updatedAt DateTime @updatedAt sessions PlaySession[] inventory InventoryItem[] payments Payment[] }
+model PlaySession { id String @id @default(cuid()) userId String startedAt DateTime @default(now()) endedAt DateTime? durationSeconds Int? user User @relation(fields:[userId],references:[id]) @@index([userId,startedAt]) }
+model InventoryItem { id String @id @default(cuid()) userId String itemKey String rarity String acquiredAt DateTime @default(now()) user User @relation(fields:[userId],references:[id]) @@unique([userId,itemKey]) }
+model Payment { id String @id @default(cuid()) userId String payload String @unique telegramChargeId String? providerChargeId String? stars Int status String createdAt DateTime @default(now()) user User @relation(fields:[userId],references:[id]) }
+model LevelCompletion { id String @id @default(cuid()) userId String level Int reward Int perfect Boolean createdAt DateTime @default(now()) @@unique([userId,level]) }
