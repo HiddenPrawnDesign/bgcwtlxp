@@ -1,0 +1,4270 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Line Cutter — Telegram Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #05070c;
+      --surface: #0b0f19;
+      --surface-2: #111827;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f3f4f6;
+      --muted: #7c879b;
+      --accent: #38bdf8;
+      --gold: #f59e0b;
+      --gold-soft: #fde68a;
+      --green: #10b981;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      max-width: 520px;
+      height: 100dvh;
+      margin: 0 auto;
+      padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+      gap: 10px;
+    }
+
+    /* Top Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 8px 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      flex-shrink: 0;
+    }
+
+    .coin-pill {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: rgba(245, 158, 11, 0.09);
+      border: 1px solid rgba(245, 158, 11, 0.24);
+      padding: 6px 11px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--gold-soft);
+      min-width: 82px;
+      cursor: pointer;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-slowmo {
+      height: 36px;
+      padding: 0 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn-slowmo.active {
+      background: rgba(56, 189, 248, 0.15);
+      border-color: rgba(56, 189, 248, 0.55);
+      color: #7dd3fc;
+    }
+
+    .btn-shop {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #f8fafc;
+      color: #090d16;
+      border: none;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+
+    .btn-shop:active {
+      transform: scale(0.96);
+      opacity: 0.9;
+    }
+
+    .btn-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+
+    .btn-icon:active {
+      transform: scale(0.94);
+    }
+
+    .btn-admin {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid rgba(244, 63, 94, 0.45);
+      background: rgba(244, 63, 94, 0.12);
+      color: #fda4af;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .btn-admin.visible {
+      display: inline-flex;
+    }
+
+    /* Main Play Area */
+    .main-stage {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .arena-wrap {
+      flex: 1;
+      min-width: 0;
+      position: relative;
+      background: #020306;
+      border-radius: 14px;
+      border: 1px solid var(--border-strong);
+      overflow: hidden;
+    }
+
+    canvas#gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: manipulation;
+      cursor: pointer;
+    }
+
+    .arena-hud {
+      position: absolute;
+      top: 12px;
+      left: 0;
+      right: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      pointer-events: none;
+      gap: 4px;
+    }
+
+    .power-badge {
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      color: #ffffff;
+      line-height: 1;
+    }
+
+    .sub-stat {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      background: rgba(5, 7, 12, 0.78);
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+
+    .cooldown-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(5, 7, 12, 0.78);
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+
+    .cooldown-track {
+      width: 72px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+    }
+
+    .cooldown-fill {
+      height: 100%;
+      width: 100%;
+      background: var(--green);
+      transition: width 0.05s linear;
+    }
+
+    .cooldown-text {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--green);
+      min-width: 44px;
+      text-align: center;
+    }
+
+    .tap-hint {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 11px;
+      font-weight: 500;
+      color: rgba(124, 135, 155, 0.78);
+      pointer-events: none;
+      white-space: nowrap;
+      background: rgba(5, 7, 12, 0.72);
+      padding: 4px 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    /* Side Upgrade Rail */
+    .side-rail {
+      width: 112px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      justify-content: center;
+    }
+
+    .upgrade-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 7px;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.2s ease, opacity 0.2s ease;
+    }
+
+    .upgrade-card:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    .upgrade-card.affordable {
+      border-color: rgba(16, 185, 129, 0.5);
+    }
+
+    .upgrade-card:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+
+    .upg-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--accent);
+    }
+
+    .upg-icon.coins {
+      color: var(--gold);
+    }
+
+    .upg-title {
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.25;
+      color: var(--text);
+    }
+
+    .upg-level {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .upg-level.gold {
+      color: var(--gold-soft);
+      background: rgba(245, 158, 11, 0.08);
+      border-color: rgba(245, 158, 11, 0.2);
+    }
+
+    .upg-cost {
+      width: 100%;
+      padding: 6px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--gold-soft);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .upgrade-card.affordable .upg-cost {
+      background: var(--green);
+      border-color: transparent;
+      color: #04130d;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 4, 8, 0.84);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 50;
+      padding: 12px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    @media (min-width: 540px) {
+      .modal-backdrop {
+        align-items: center;
+      }
+    }
+
+    .modal-sheet {
+      width: 100%;
+      max-width: 480px;
+      max-height: 88dvh;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      animation: slideUp 0.16s ease-out;
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(14px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .modal-title {
+      font-size: 15px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .modal-close {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .shop-tabs {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      padding: 10px 14px 0;
+    }
+
+    .shop-tab {
+      padding: 8px 6px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 8px 3px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .shop-tab.active {
+      background: #f8fafc;
+      border-color: #f8fafc;
+      color: #090d16;
+    }
+
+    .modal-body {
+      padding: 12px 14px 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .chest-banner {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .chest-info {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    @keyframes chestIdleBob {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-2.5px) scale(1.04); }
+    }
+
+    .chest-icon-box {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: var(--chest-bg, rgba(245, 158, 11, 0.12));
+      border: 1px solid var(--chest-border, rgba(245, 158, 11, 0.3));
+      color: var(--chest-color, var(--gold));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 0 14px var(--chest-glow, rgba(245, 158, 11, 0.18));
+    }
+
+    .chest-icon-box svg {
+      animation: chestIdleBob 2.2s ease-in-out infinite;
+    }
+
+    .chest-name {
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+
+    .chest-desc {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.25;
+    }
+
+    .btn-buy-chest {
+      padding: 8px 12px;
+      border-radius: 9px;
+      border: none;
+      background: var(--gold);
+      color: #1c1102;
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .btn-buy-chest:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--muted);
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .items-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .cosmetic-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .cosmetic-card.equipped {
+      border-color: var(--green);
+      background: rgba(16, 185, 129, 0.05);
+    }
+
+    .cosmetic-card.locked {
+      opacity: 0.72;
+    }
+
+    .cosmetic-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .preview-canvas {
+      width: 38px;
+      height: 38px;
+      border-radius: 9px;
+      background: #04060b;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .rarity-tag {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 5px;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+
+    .rarity-common { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; }
+    .rarity-rare { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; }
+    .rarity-epic { background: rgba(168, 85, 247, 0.16); color: #d8b4fe; }
+    .rarity-legendary { background: rgba(245, 158, 11, 0.16); color: #fde047; }
+    .rarity-stars { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.28); }
+
+    .cosmetic-name {
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+
+    .cosmetic-desc {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.25;
+      flex: 1;
+    }
+
+    .btn-equip {
+      width: 100%;
+      padding: 6px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .cosmetic-card.equipped .btn-equip {
+      background: var(--green);
+      border-color: transparent;
+      color: #04130d;
+      font-weight: 700;
+    }
+
+    .btn-stars {
+      width: 100%;
+      padding: 6px;
+      border-radius: 7px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.14);
+      color: #e0f2fe;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    /* Reward / Confirm Overlay */
+    .reward-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 4, 8, 0.86);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 70;
+      padding: 20px;
+    }
+
+    .reward-overlay.open {
+      display: flex;
+    }
+
+    .reward-box {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 20px 18px;
+      max-width: 320px;
+      width: 100%;
+      text-align: center;
+      animation: popIn 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes popIn {
+      from { transform: scale(0.86); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    .reward-preview {
+      width: 76px;
+      height: 76px;
+      border-radius: 16px;
+      margin: 12px auto;
+      background: #04060b;
+      border: 1px solid var(--border-strong);
+      display: block;
+    }
+
+    .btn-ok {
+      margin-top: 14px;
+      width: 100%;
+      padding: 10px;
+      border-radius: 9px;
+      border: none;
+      background: #f8fafc;
+      color: #090d16;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .btn-secondary {
+      padding: 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    /* Admin Panel */
+    .admin-section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .admin-btn-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .admin-btn {
+      padding: 8px 6px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .admin-btn.primary {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.4);
+      color: #7dd3fc;
+    }
+
+    .admin-btn.danger {
+      background: rgba(244, 63, 94, 0.14);
+      border-color: rgba(244, 63, 94, 0.4);
+      color: #fda4af;
+    }
+
+    .admin-item-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      font-size: 12px;
+    }
+
+    .admin-input {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 13px;
+      outline: none;
+    }
+
+    .admin-inline {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .db-log-box {
+      background: #05070c;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 10px;
+      max-height: 130px;
+      overflow-y: auto;
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    @keyframes chestShake {
+      0% { transform: translate(0, 12px) scale(0.75); opacity: 0; }
+      14% { transform: translate(0, 0) scale(1); opacity: 1; }
+      24% { transform: translate(-6px, -2px) rotate(-6deg) scale(1.04); }
+      36% { transform: translate(6px, -3px) rotate(6deg) scale(1.07); }
+      48% { transform: translate(-7px, -2px) rotate(-8deg) scale(1.1); }
+      60% { transform: translate(7px, -5px) rotate(8deg) scale(1.13); }
+      72% { transform: translate(0, 2px) scale(1.16, 0.92); }
+      84% { transform: translate(0, -14px) scale(1.22); }
+      100% { transform: translate(0, -6px) scale(1.18); }
+    }
+
+    @keyframes chestLidPop {
+      0%, 70% { transform: translateY(0) rotate(0deg); }
+      86% { transform: translateY(-10px) rotate(-26deg); }
+      100% { transform: translateY(-8px) rotate(-22deg); }
+    }
+
+    @keyframes chestFlash {
+      0% { opacity: 0; transform: scale(0.35); }
+      68% { opacity: 0.45; transform: scale(1.05); }
+      85% { opacity: 1; transform: scale(1.95); }
+      100% { opacity: 0.95; transform: scale(2.25); }
+    }
+
+    @keyframes chestRaysSpin {
+      0% { opacity: 0; transform: rotate(0deg) scale(0.5); }
+      65% { opacity: 0.4; transform: rotate(90deg) scale(0.95); }
+      100% { opacity: 0.95; transform: rotate(180deg) scale(1.35); }
+    }
+
+    @keyframes chestSparkFly {
+      0%, 65% { opacity: 0; transform: translate(0, 0) scale(0.4); }
+      78% { opacity: 1; transform: translate(var(--sx), var(--sy)) scale(1.15); }
+      100% { opacity: 0; transform: translate(calc(var(--sx) * 1.45), calc(var(--sy) * 1.45)) scale(0.2); }
+    }
+
+    @keyframes rewardPopIn {
+      0% { opacity: 0; transform: scale(0.84) translateY(8px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .chest-open-stage {
+      position: relative;
+      width: 164px;
+      height: 164px;
+      margin: 6px auto 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: visible;
+    }
+
+    .chest-glow-ring {
+      position: absolute;
+      width: 118px;
+      height: 118px;
+      border-radius: 50%;
+      background: radial-gradient(circle, var(--rarity-glow, rgba(56, 189, 248, 0.65)) 0%, var(--chest-glow, rgba(168, 85, 247, 0.28)) 48%, transparent 74%);
+      animation: chestFlash 1.1s ease-out forwards;
+    }
+
+    .chest-rays {
+      position: absolute;
+      width: 150px;
+      height: 150px;
+      border-radius: 50%;
+      background: repeating-conic-gradient(
+        from 0deg,
+        var(--chest-glow, rgba(56, 189, 248, 0.28)) 0deg 12deg,
+        transparent 12deg 30deg
+      );
+      -webkit-mask-image: radial-gradient(circle, black 20%, transparent 70%);
+      mask-image: radial-gradient(circle, black 20%, transparent 70%);
+      animation: chestRaysSpin 1.1s ease-out forwards;
+    }
+
+    .chest-spark {
+      position: absolute;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--rarity-color, #38bdf8);
+      box-shadow: 0 0 10px var(--rarity-color, #38bdf8);
+      z-index: 3;
+      animation: chestSparkFly 1.1s ease-out forwards;
+    }
+
+    .chest-svg-anim {
+      position: relative;
+      z-index: 2;
+      filter: drop-shadow(0 6px 18px var(--chest-glow, rgba(56, 189, 248, 0.4)));
+      animation: chestShake 1.1s cubic-bezier(0.36, 0.07, 0.19, 0.97) forwards;
+    }
+
+    .chest-svg-anim .chest-lid {
+      transform-box: fill-box;
+      transform-origin: 18% 85%;
+      animation: chestLidPop 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .reward-pop {
+      animation: rewardPopIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @media (max-width: 400px) {
+      .side-rail {
+        width: 98px;
+      }
+      .btn-slowmo span {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="coin-pill" id="coinPill" aria-label="Монеты">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color:#f59e0b;flex-shrink:0;">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M14.5 9a3.5 3.5 0 0 0-5 0v6a3.5 3.5 0 0 0 5 0"></path>
+        </svg>
+        <span id="coinDisplay">0</span>
+      </div>
+      <div class="top-actions">
+        <button id="adminBtn" class="btn-admin" title="Админ-панель" aria-label="Админ-панель">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+        </button>
+                <button id="slowmoBtn" class="btn-slowmo" title="Режим слоумо" aria-label="Режим слоумо">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <polyline points="12 7 12 12 15 14"></polyline>
+          </svg>
+          <span>Слоумо</span>
+        </button>
+        <button id="soundBtn" class="btn-icon" title="Звук" aria-label="Переключить звук"></button>
+        <button id="shopBtn" class="btn-shop">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"></path>
+            <path d="M3 6h18"></path>
+            <path d="M16 10a4 4 0 0 1-8 0"></path>
+          </svg>
+          <span>Магазин</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Playfield + Side Upgrade Rail -->
+    <main class="main-stage">
+      <div class="arena-wrap" id="arenaWrap">
+        <canvas id="gameCanvas"></canvas>
+        <div class="arena-hud">
+          <div class="power-badge" id="slicePowerBadge">1</div>
+          <div class="sub-stat" id="linesStats">Кулаки • Сломано: 0</div>
+          <div class="cooldown-wrap">
+            <div class="cooldown-track">
+              <div class="cooldown-fill" id="cooldownFill"></div>
+            </div>
+            <div class="cooldown-text" id="cooldownText">Готов</div>
+          </div>
+          <div class="cooldown-wrap" id="hpWrap">
+            <div class="cooldown-track">
+              <div class="cooldown-fill" id="hpFill" style="background:#f43f5e;"></div>
+            </div>
+            <div class="cooldown-text" id="hpText" style="color:#fda4af;">100 HP</div>
+          </div>
+        </div>
+        <div class="tap-hint">Нажми на экран для удара</div>
+      </div>
+
+      <aside class="side-rail" aria-label="Прокачка">
+        <button class="upgrade-card" id="upgLinesBtn">
+          <div class="upg-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 7h16"></path>
+              <path d="M4 12h16"></path>
+              <path d="M4 17h16"></path>
+              <path d="m14 4-4 16"></path>
+            </svg>
+          </div>
+          <div class="upg-title">Линий за раз</div>
+          <div class="upg-level" id="upgLinesVal">1 → 2</div>
+          <div class="upg-cost">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"></circle></svg>
+            <span id="upgLinesCost">25</span>
+          </div>
+        </button>
+
+        <button class="upgrade-card" id="upgCoinsBtn">
+          <div class="upg-icon coins">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="M12 8v8"></path>
+              <path d="M8 12h8"></path>
+            </svg>
+          </div>
+          <div class="upg-title">Больше монет</div>
+          <div class="upg-level gold" id="upgCoinsVal">+1 → +2</div>
+          <div class="upg-cost">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"></circle></svg>
+            <span id="upgCoinsCost">20</span>
+          </div>
+        </button>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Shop Modal -->
+  <div class="modal-backdrop" id="shopModal" role="dialog" aria-modal="true" aria-label="Магазин">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-title">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"></path>
+            <path d="M3 6h18"></path>
+            <path d="M16 10a4 4 0 0 1-8 0"></path>
+          </svg>
+          <span>Магазин</span>
+        </div>
+        <button class="modal-close" id="closeShopBtn" aria-label="Закрыть">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="shop-tabs">
+        <button class="shop-tab active" data-tab="effects" id="tabEffects">Эффекты</button>
+        <button class="shop-tab" data-tab="skins" id="tabSkins">Герой</button>
+        <button class="shop-tab" data-tab="weapons" id="tabWeapons">Оружие</button>
+        <button class="shop-tab" data-tab="clothes" id="tabClothes">Одежда</button>
+        <button class="shop-tab" data-tab="pets" id="tabPets">Петы</button>
+      </div>
+
+      <div class="modal-body" id="shopBody"></div>
+    </div>
+  </div>
+
+  <!-- Admin Modal -->
+  <div class="modal-backdrop" id="adminModal" role="dialog" aria-modal="true" aria-label="Админ-панель">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-title" style="color:#fda4af;">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+          <span>Админ-панель • Защита SHA-256</span>
+        </div>
+        <button class="modal-close" id="closeAdminBtn" aria-label="Закрыть">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="adminBody"></div>
+    </div>
+  </div>
+
+  <!-- Reward / Stars / Auth Overlay -->
+  <div class="reward-overlay" id="rewardOverlay">
+    <div class="reward-box" id="rewardBox"></div>
+  </div>
+
+  <script>
+    (() => {
+      // SHA-256("9280263385:LC_ADMIN_SALT_2026") — never stores raw admin ID in plaintext
+      const ADMIN_ID_HASH = "9f4dd4d2c3c1b0ed8108a471be9446d2910e685be287f27d0b158393fab42d00";
+      const ADMIN_SALT = "LC_ADMIN_SALT_2026";
+      const STRIKE_COOLDOWN = 1.0;
+
+      let tgUserId = null;
+      let adminSessionVerified = false;
+      let failedAuthAttempts = 0;
+      let authLockUntil = 0;
+
+      try {
+        if (window.Telegram && window.Telegram.WebApp) {
+          window.Telegram.WebApp.ready();
+          window.Telegram.WebApp.expand();
+          tgUserId = window.Telegram.WebApp.initDataUnsafe?.user?.id || null;
+        }
+      } catch (_) {}
+
+      async function sha256Hex(text) {
+        if (window.crypto && window.crypto.subtle) {
+          const buf = new TextEncoder().encode(text);
+          const hashBuf = await window.crypto.subtle.digest("SHA-256", buf);
+          return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, "0")).join("");
+        }
+        return "";
+      }
+
+      // Lightweight anti-tamper signature for localStorage mirror
+      function computeTamperSig(obj) {
+        const raw = `${obj.coins}|${obj.linesLevel}|${obj.coinsLevel}|${obj.totalBroken}|${obj.unlockedSkins.join(",")}|${obj.unlockedEffects.join(",")}|${obj.unlockedWeapons.join(",")}|LC_SIG`;
+        let h = 2166136261;
+        for (let i = 0; i < raw.length; i++) {
+          h ^= raw.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return (h >>> 0).toString(16);
+      }
+
+      // --- IndexedDB Database (LineCutterDB) ---
+      const DB_NAME = "LineCutterDB";
+      const DB_VERSION = 1;
+      let dbInstance = null;
+
+      function openDatabase() {
+        return new Promise((resolve) => {
+          if (!window.indexedDB) { resolve(null); return; }
+          try {
+            const req = indexedDB.open(DB_NAME, DB_VERSION);
+            req.onupgradeneeded = (e) => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains("players")) {
+                db.createObjectStore("players", { keyPath: "playerId" });
+              }
+              if (!db.objectStoreNames.contains("admin_logs")) {
+                db.createObjectStore("admin_logs", { keyPath: "id", autoIncrement: true });
+              }
+            };
+            req.onsuccess = (e) => {
+              dbInstance = e.target.result;
+              resolve(dbInstance);
+            };
+            req.onerror = () => resolve(null);
+          } catch (_) {
+            resolve(null);
+          }
+        });
+      }
+
+      async function dbSavePlayer(playerId, dataObj) {
+        if (!dbInstance) return;
+        try {
+          const tx = dbInstance.transaction(["players"], "readwrite");
+          tx.objectStore("players").put({
+            playerId: String(playerId),
+            ...dataObj,
+            updatedAt: new Date().toISOString()
+          });
+        } catch (_) {}
+      }
+
+      async function dbLoadPlayer(playerId) {
+        if (!dbInstance) return null;
+        return new Promise((resolve) => {
+          try {
+            const tx = dbInstance.transaction(["players"], "readonly");
+            const req = tx.objectStore("players").get(String(playerId));
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => resolve(null);
+          } catch (_) {
+            resolve(null);
+          }
+        });
+      }
+
+      async function dbAddAdminLog(action, targetId, detail) {
+        if (!dbInstance) return;
+        try {
+          const tx = dbInstance.transaction(["admin_logs"], "readwrite");
+          tx.objectStore("admin_logs").add({
+            time: new Date().toLocaleTimeString("ru-RU"),
+            targetId: String(targetId),
+            action,
+            detail
+          });
+        } catch (_) {}
+      }
+
+      async function dbGetLogs(limit = 20) {
+        if (!dbInstance) return [];
+        return new Promise((resolve) => {
+          try {
+            const tx = dbInstance.transaction(["admin_logs"], "readonly");
+            const req = tx.objectStore("admin_logs").getAll();
+            req.onsuccess = () => {
+              const all = req.result || [];
+              resolve(all.slice(-limit).reverse());
+            };
+            req.onerror = () => resolve([]);
+          } catch (_) {
+            resolve([]);
+          }
+        });
+      }
+
+      async function dbGetAllPlayers() {
+        if (!dbInstance) return [];
+        return new Promise((resolve) => {
+          try {
+            const tx = dbInstance.transaction(["players"], "readonly");
+            const req = tx.objectStore("players").getAll();
+            req.onsuccess = () => resolve(req.result || []);
+            req.onerror = () => resolve([]);
+          } catch (_) {
+            resolve([]);
+          }
+        });
+      }
+
+      const ICONS = {
+        soundOn: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+        soundOff: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>`,
+        chest: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>`,
+        check: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
+        lock: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
+        star: `<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`
+      };
+
+      const WEAPON_TIERS = [
+        { type: "fists", name: "Кулаки", cd: 0.35 },
+        { type: "knife", name: "Боевой нож", cd: 0.42 },
+        { type: "bat", name: "Бейсбольная бита", cd: 0.55 },
+        { type: "dual", name: "Парные клинки", cd: 0.60 },
+        { type: "katana", name: "Катана", cd: 0.65 },
+        { type: "pistol", name: "Пистолет", cd: 0.70, isGun: true, shots: 1, spread: 0 },
+        { type: "uzi", name: "Пистолет-пулемёт", cd: 0.80, isGun: true, shots: 3, spread: 14 },
+        { type: "revolver", name: "Револьвер", cd: 0.85, isGun: true, shots: 1, spread: 0 },
+        { type: "rifle", name: "Штурмовая винтовка", cd: 1.00, isGun: true, shots: 3, spread: 10 },
+        { type: "axe", name: "Боевой топор", cd: 1.05 },
+        { type: "trident", name: "Трезубец", cd: 1.15 },
+        { type: "glaive", name: "Алебарда", cd: 1.25 },
+        { type: "chainsaw", name: "Кибер-пила", cd: 1.30 },
+        { type: "shotgun", name: "Дробовик", cd: 1.45, isGun: true, shots: 5, spread: 34 },
+        { type: "scythe", name: "Коса жнеца", cd: 1.55 },
+        { type: "lightsaber", name: "Световой меч", cd: 1.65 },
+        { type: "lance", name: "Энерго-копьё", cd: 1.75 },
+        { type: "infinity", name: "Клинок бесконечности", cd: 1.85 },
+        { type: "death_sword", name: "Меч смерти", cd: 1.95 },
+        { type: "sniper", name: "Снайперская винтовка", cd: 2.10, isGun: true, shots: 1, spread: 0, beam: true },
+        { type: "hammer", name: "Молот титана", cd: 2.30 },
+        { type: "plasma_gun", name: "Плазменная пушка", cd: 2.45, isGun: true, shots: 2, spread: 12, plasma: true },
+        { type: "minigun", name: "Миниган", cd: 2.60, isGun: true, shots: 6, spread: 24 },
+        { type: "rpg", name: "Гранатомёт", cd: 2.75, isGun: true, shots: 1, spread: 0, heavy: true },
+        { type: "railgun", name: "Рельсотрон", cd: 2.85, isGun: true, shots: 1, spread: 0, beam: true, plasma: true },
+        { type: "antimatter", name: "Пушка антиматерии", cd: 2.90, isGun: true, shots: 2, spread: 8, plasma: true, beam: true },
+        { type: "annihilator", name: "Квантовый аннигилятор", cd: 2.95, isGun: true, shots: 4, spread: 20, plasma: true },
+        { type: "orbital_laser", name: "Орбитальный лазер", cd: 3.00, isGun: true, shots: 1, spread: 0, beam: true, plasma: true, heavy: true },
+        { type: "sun_blade", name: "Меч Солнца", cd: 3.00 },
+        { type: "void_ripper", name: "Космический разрыватель", cd: 3.00 },
+        { type: "pulse_blade", name: "Импульсный клинок", cd: 1.00 },
+        { type: "gauss_cannon", name: "Пушка Гаусса", cd: 1.00, isGun: true, shots: 2, spread: 8, beam: true },
+        { type: "titan_glaive", name: "Глефа титанов", cd: 1.00 },
+        { type: "meteor_hammer", name: "Метеорный молот", cd: 1.00 },
+        { type: "ion_blaster", name: "Ионный бластер", cd: 1.00, isGun: true, shots: 4, spread: 18, plasma: true },
+        { type: "chrono_scythe", name: "Хроно-коса", cd: 1.00 },
+        { type: "void_cannon", name: "Пушка пустоты", cd: 1.00, isGun: true, shots: 1, spread: 0, beam: true, heavy: true, plasma: true },
+        { type: "star_katana", name: "Звёздная катана", cd: 1.00 },
+        { type: "nova_lance", name: "Копьё сверхновой", cd: 1.00 },
+        { type: "genesis_blade", name: "Клинок Генезиса", cd: 1.00 }
+      ];
+
+      function getEquippedBonuses() {
+        let coinMult = 1.0;
+        let powerBonus = 0;
+        let cdMult = 1.0;
+        let hpBonus = 0;
+        const equippedItems = [
+          LINE_EFFECTS.find(e => e.id === state.equippedEffect),
+          BALL_SKINS.find(s => s.id === state.equippedSkin),
+          WEAPON_SKINS.find(w => w.id === state.equippedWeapon),
+          CLOTHES_CATALOG.find(c => c.id === state.equippedHat),
+          CLOTHES_CATALOG.find(c => c.id === state.equippedCape),
+          CLOTHES_CATALOG.find(c => c.id === state.equippedJacket),
+          CLOTHES_CATALOG.find(c => c.id === state.equippedPants),
+          PETS_CATALOG.find(p => p.id === state.equippedPet)
+        ];
+        for (const it of equippedItems) {
+          if (!it) continue;
+          if (it.coinMult) coinMult *= it.coinMult;
+          if (it.powerBonus) powerBonus += it.powerBonus;
+          if (it.cdMult) cdMult *= it.cdMult;
+          if (it.hpBonus) hpBonus += it.hpBonus;
+        }
+        return { coinMult, powerBonus, cdMult, hpBonus };
+      }
+
+      function getStrikeCooldown() {
+        return Math.max(0.35, +(1.0 * getEquippedBonuses().cdMult).toFixed(2));
+      }
+
+      function getCurrentWeaponTier() {
+        return WEAPON_TIERS[Math.min(state.linesLevel, WEAPON_TIERS.length - 1)];
+      }
+
+      // --- Catalogs ---
+      const LINE_EFFECTS = [
+        { id: "neon", name: "Неоновый разрез", desc: "Светящиеся нити и искры", rarity: "common", rarityLabel: "Обычный", color: "#38bdf8", secondary: "#818cf8", breakMode: "whip" },
+        { id: "electric", name: "Электрическая дуга", desc: "Разряды молний при разрезе", rarity: "rare", rarityLabel: "Редкий", color: "#22d3ee", secondary: "#facc15", breakMode: "whip" },
+        { id: "inferno", name: "Огненный всплеск", desc: "Раскалённые угли и пламя", rarity: "rare", rarityLabel: "Редкий", color: "#fb923c", secondary: "#ef4444", breakMode: "whip" },
+        { id: "crystal", name: "Кристальный звон", desc: "Осколки льда по сторонам", rarity: "epic", rarityLabel: "Эпический", color: "#a5f3fc", secondary: "#60a5fa", breakMode: "shard" },
+        { id: "prism", name: "Лазерная призма", desc: "Радужный спектр и вспышки", rarity: "epic", rarityLabel: "Эпический", color: "#f472b6", secondary: "#34d399", breakMode: "whip" },
+        { id: "void", name: "Чёрная дыра", desc: "Тёмная материя и импульс", rarity: "legendary", rarityLabel: "Легендарный", color: "#c084fc", secondary: "#f43f5e", breakMode: "whip" },
+        { id: "pixel_shatter", name: "Пиксельный распад", desc: "Пиксельный распад • +15% монет", rarity: "stars", rarityLabel: "100 ★", starsPrice: 100, color: "#38bdf8", secondary: "#22d3ee", breakMode: "pixel", coinMult: 1.15 },
+        { id: "incinerate", name: "Испепеление", desc: "Тлеющий пепел • +25% монет", rarity: "stars", rarityLabel: "150 ★", starsPrice: 150, color: "#fb923c", secondary: "#f43f5e", breakMode: "ash", coinMult: 1.25 },
+        { id: "quantum_glitch", name: "Квантовый сдвиг", desc: "Сдвиг • +35% монет и +1 сила", rarity: "stars", rarityLabel: "200 ★", starsPrice: 200, color: "#e879f9", secondary: "#38bdf8", breakMode: "quantum", coinMult: 1.35, powerBonus: 1 },
+        { id: "supernova_dust", name: "Звёздная пыль", desc: "Золотой вихрь • +50% монет и +2 сила", rarity: "stars", rarityLabel: "250 ★", starsPrice: 250, color: "#fde047", secondary: "#c084fc", breakMode: "supernova", coinMult: 1.50, powerBonus: 2 }
+      ];
+
+      const BALL_SKINS = [
+        { id: "comet", name: "Неоновый герой", desc: "Светящийся стикман с аурой", rarity: "common", rarityLabel: "Обычный", core: "#e0f2fe", mid: "#38bdf8", glow: "#818cf8", mode: "comet" },
+        { id: "solar", name: "Солнечный титан", desc: "Огненная корона и пламя", rarity: "rare", rarityLabel: "Редкий", core: "#fef9c3", mid: "#facc15", glow: "#f97316", mode: "solar" },
+        { id: "emerald", name: "Изумрудный страж", desc: "Кристальная голова со спутниками", rarity: "rare", rarityLabel: "Редкий", core: "#ecfdf5", mid: "#34d399", glow: "#059669", mode: "crystal" },
+        { id: "plasma", name: "Плазменный киборг", desc: "Орбитальные кольца и заряд", rarity: "epic", rarityLabel: "Эпический", core: "#ffffff", mid: "#22d3ee", glow: "#3b82f6", mode: "plasma" },
+        { id: "crimson", name: "Алый самурай", desc: "Тёмное ядро и алая корона", rarity: "epic", rarityLabel: "Эпический", core: "#090205", mid: "#f43f5e", glow: "#be123c", mode: "eclipse" },
+        { id: "rainbow", name: "Гипер-звезда", desc: "Призматическое сияние", rarity: "legendary", rarityLabel: "Легендарный", core: "#ffffff", mid: "#f472b6", glow: "#a855f7", mode: "star" },
+        { id: "saturn_galaxy", name: "Галактика Сатурна", desc: "Кольца и луны • +20 HP и +10% скорость", rarity: "stars", rarityLabel: "100 ★", starsPrice: 100, core: "#fef3c7", mid: "#38bdf8", glow: "#818cf8", mode: "saturn", hpBonus: 20, cdMult: 0.90 },
+        { id: "atomic_pulsar", name: "Атомный пульсар", desc: "Орбиты • +35 HP и +15% скорость", rarity: "stars", rarityLabel: "150 ★", starsPrice: 150, core: "#ffffff", mid: "#06b6d4", glow: "#a855f7", mode: "atom", hpBonus: 35, cdMult: 0.85 },
+        { id: "royal_supernova", name: "Королевская сверхновая", desc: "Кристаллы • +50 HP и +20% монет", rarity: "stars", rarityLabel: "200 ★", starsPrice: 200, core: "#fef08a", mid: "#f59e0b", glow: "#c084fc", mode: "royal", hpBonus: 50, coinMult: 1.20 },
+        { id: "chronosphere", name: "Хроносфера", desc: "Планеты • +75 HP, +20% скор., +25% монет", rarity: "stars", rarityLabel: "250 ★", starsPrice: 250, core: "#ffffff", mid: "#f472b6", glow: "#38bdf8", mode: "chrono", hpBonus: 75, cdMult: 0.80, coinMult: 1.25 }
+      ];
+
+      const WEAPON_SKINS = [
+        { id: "steel", name: "Закалённая сталь", desc: "Холодный металл с бликами", rarity: "common", rarityLabel: "Обычный", primary: "#e2e8f0", secondary: "#475569", glow: "#94a3b8", orbitKind: "spark", orbitCount: 2 },
+        { id: "cobalt", name: "Кобальт", desc: "Искры синей дуги вокруг оружия", rarity: "rare", rarityLabel: "Редкий", primary: "#7dd3fc", secondary: "#0369a1", glow: "#38bdf8", orbitKind: "spark", orbitCount: 3 },
+        { id: "flame", name: "Магма", desc: "Пылающие угли на орбите", rarity: "rare", rarityLabel: "Редкий", primary: "#fed7aa", secondary: "#c2410c", glow: "#f97316", orbitKind: "ember", orbitCount: 3 },
+        { id: "amethyst", name: "Аметист", desc: "Вращающиеся осколки кристаллов", rarity: "epic", rarityLabel: "Эпический", primary: "#e9d5ff", secondary: "#7e22ce", glow: "#c084fc", orbitKind: "crystal", orbitCount: 3 },
+        { id: "jade", name: "Нефритовый сплав", desc: "Парящие изумрудные руны", rarity: "epic", rarityLabel: "Эпический", primary: "#a7f3d0", secondary: "#047857", glow: "#34d399", orbitKind: "rune", orbitCount: 3 },
+        { id: "obsidian_gold", name: "Чёрное золото", desc: "Золотое кольцо и искры", rarity: "legendary", rarityLabel: "Легендарный", primary: "#fde047", secondary: "#1e293b", glow: "#f59e0b", orbitKind: "gold_ring", orbitCount: 4 },
+        { id: "cyber_chrome", name: "Кибер-хром", desc: "Кибер-сплав • +2 к силе удара", rarity: "stars", rarityLabel: "100 ★", starsPrice: 100, primary: "#ffffff", secondary: "#06b6d4", glow: "#22d3ee", orbitKind: "cyber_rings", orbitCount: 4, powerBonus: 2 },
+        { id: "starforged", name: "Звёздная ковка", desc: "Космический сплав • +4 сила и +10% скорость", rarity: "stars", rarityLabel: "150 ★", starsPrice: 150, primary: "#fef08a", secondary: "#4f46e5", glow: "#818cf8", orbitKind: "star_orbit", orbitCount: 5, powerBonus: 4, cdMult: 0.90 },
+        { id: "plasma_arsenal", name: "Плазменный арсенал", desc: "Энерго-сплав • +6 сила и +15% монет", rarity: "stars", rarityLabel: "200 ★", starsPrice: 200, primary: "#f0abfc", secondary: "#db2777", glow: "#f472b6", orbitKind: "plasma_vortex", orbitCount: 5, powerBonus: 6, coinMult: 1.15 },
+        { id: "chrono_weapon", name: "Хроно-арсенал", desc: "Призма • +10 сила и +20% скорость", rarity: "stars", rarityLabel: "250 ★", starsPrice: 250, primary: "#ffffff", secondary: "#38bdf8", glow: "#a855f7", rainbow: true, orbitKind: "chrono_halo", orbitCount: 6, powerBonus: 10, cdMult: 0.80 }
+      ];
+
+      const CLOTHES_CATALOG = [
+        { id: "cap", slot: "hat", name: "Уличная кепка", desc: "Лёгкая тёмная бейсболка", rarity: "common", rarityLabel: "Обычный", color: "#334155", accent: "#38bdf8" },
+        { id: "ninja_band", slot: "hat", name: "Повязка ниндзя", desc: "Алая повязка с лентами", rarity: "rare", rarityLabel: "Редкий", color: "#be123c", accent: "#fda4af" },
+        { id: "tophat", slot: "hat", name: "Цилиндр", desc: "Классическая высокая шляпа", rarity: "epic", rarityLabel: "Эпический", color: "#0f172a", accent: "#f59e0b" },
+        { id: "bomber", slot: "jacket", name: "Неоновый бомбер", desc: "Короткая куртка с полосой", rarity: "rare", rarityLabel: "Редкий", color: "#1e293b", accent: "#38bdf8" },
+        { id: "leather_jacket", slot: "jacket", name: "Кожанка", desc: "Тёмная байкерская куртка", rarity: "epic", rarityLabel: "Эпический", color: "#18181b", accent: "#94a3b8" },
+        { id: "cargo_pants", slot: "pants", name: "Карго-штаны", desc: "Свободные тактические штаны", rarity: "common", rarityLabel: "Обычный", color: "#334155", accent: "#64748b" },
+        { id: "neon_joggers", slot: "pants", name: "Неон-джоггеры", desc: "Штаны со светящимися лампасами", rarity: "rare", rarityLabel: "Редкий", color: "#0f172a", accent: "#22d3ee" },
+        { id: "shadow_cape", slot: "cape", name: "Плащ теней", desc: "Короткий тёмный плащ за спиной", rarity: "epic", rarityLabel: "Эпический", color: "#1e1b4b", accent: "#818cf8" },
+        { id: "crimson_cape", slot: "cape", name: "Алый плащ", desc: "Королевский плащ с золотым кантом", rarity: "legendary", rarityLabel: "Легендарный", color: "#881337", accent: "#fcd34d" },
+        { id: "star_crown", slot: "hat", name: "Корона галактики", desc: "Корона • +25% монет", rarity: "stars", rarityLabel: "100 ★", starsPrice: 100, color: "#f59e0b", accent: "#fde047", coinMult: 1.25 },
+        { id: "cyber_armor", slot: "jacket", name: "Кибер-куртка", desc: "Экзо-жилет • +40 HP и +2 сила", rarity: "stars", rarityLabel: "150 ★", starsPrice: 150, color: "#0f172a", accent: "#22d3ee", hpBonus: 40, powerBonus: 2 },
+        { id: "titan_greaves", slot: "pants", name: "Титановые поножи", desc: "Поножи • +30 HP и +15% скорость", rarity: "stars", rarityLabel: "200 ★", starsPrice: 200, color: "#1e293b", accent: "#c084fc", hpBonus: 30, cdMult: 0.85 },
+        { id: "chrono_mantle", slot: "cape", name: "Хроно-мантия", desc: "Мантия • +35% монет, +3 сила, +15% скор.", rarity: "stars", rarityLabel: "250 ★", starsPrice: 250, color: "#312e81", accent: "#f472b6", rainbow: true, coinMult: 1.35, powerBonus: 3, cdMult: 0.85 }
+      ];
+
+      const PETS_CATALOG = [
+        { id: "spark_drone", kind: "drone", name: "Мини-дрон", desc: "Ломает 1 линию каждые 2.5с", rarity: "common", rarityLabel: "Обычный", power: 1, interval: 2.5, color: "#38bdf8", glow: "#0284c7" },
+        { id: "cyber_owl", kind: "pet", name: "Кибер-сова", desc: "Ломает 2 линии каждые 2.2с", rarity: "rare", rarityLabel: "Редкий", power: 2, interval: 2.2, color: "#a5f3fc", glow: "#22d3ee" },
+        { id: "fire_fox", kind: "pet", name: "Огненный лис", desc: "Ломает 2 линии каждые 2.0с", rarity: "rare", rarityLabel: "Редкий", power: 2, interval: 2.0, color: "#fb923c", glow: "#ea580c" },
+        { id: "void_orb", kind: "drone", name: "Сфера пустоты", desc: "Ломает 3 линии каждые 1.8с", rarity: "epic", rarityLabel: "Эпический", power: 3, interval: 1.8, color: "#c084fc", glow: "#7e22ce" },
+        { id: "titan_bot", kind: "drone", name: "Бот-титан", desc: "Ломает 4 линии каждые 1.6с", rarity: "legendary", rarityLabel: "Легендарный", power: 4, interval: 1.6, color: "#fde047", glow: "#f59e0b" },
+        { id: "neon_phoenix", kind: "pet", name: "Неоновый феникс", desc: "5 линий раз в 1.5с • +15% монет", rarity: "stars", rarityLabel: "100 ★", starsPrice: 100, power: 5, interval: 1.5, coinMult: 1.15, color: "#f472b6", glow: "#ec4899" },
+        { id: "star_dragon", kind: "pet", name: "Звёздный дракон", desc: "7 линий раз в 1.4с • +20% монет", rarity: "stars", rarityLabel: "150 ★", starsPrice: 150, power: 7, interval: 1.4, coinMult: 1.20, color: "#818cf8", glow: "#4f46e5" },
+        { id: "quantum_drone", kind: "drone", name: "Квантовый дрон", desc: "9 линий раз в 1.3с • +25% монет", rarity: "stars", rarityLabel: "200 ★", starsPrice: 200, power: 9, interval: 1.3, coinMult: 1.25, color: "#22d3ee", glow: "#a855f7" },
+        { id: "chrono_angel", kind: "pet", name: "Хроно-страж", desc: "12 линий раз в 1.2с • +35% монет", rarity: "stars", rarityLabel: "250 ★", starsPrice: 250, power: 12, interval: 1.2, coinMult: 1.35, color: "#ffffff", glow: "#38bdf8", rainbow: true }
+      ];
+
+      const CHEST_COSTS = {
+        effects: 500000,
+        skins: 500000,
+        weapons: 500000,
+        clothes: 500000,
+        pets: 500000
+      };
+
+      const RARITY_WEIGHTS = { common: 62, rare: 26, epic: 9, legendary: 3 };
+
+      // --- Persistent State ---
+      const STORAGE_KEY = "tg_line_cutter_v3";
+      const currentPlayerId = tgUserId ? String(tgUserId) : "local_player";
+
+      const defaultState = {
+        coins: 0,
+        linesLevel: 0,
+        coinsLevel: 0,
+        totalBroken: 0,
+        soundOn: true,
+        slowMo: false,
+        unlockedEffects: ["neon"],
+        equippedEffect: "neon",
+        unlockedSkins: ["comet"],
+        equippedSkin: "comet",
+        unlockedWeapons: ["steel"],
+        equippedWeapon: "steel",
+        unlockedClothes: [],
+        equippedHat: "",
+        equippedCape: "",
+        equippedJacket: "",
+        equippedPants: "",
+        unlockedPets: [],
+        equippedPet: "",
+        freeChests: { effects: 1, skins: 1, weapons: 1, clothes: 1, pets: 1 }
+      };
+
+      let state = { ...defaultState };
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && parsed._sig && parsed._sig === computeTamperSig(parsed)) {
+            delete parsed._sig;
+            state = { ...defaultState, ...parsed };
+          }
+        }
+      } catch (_) {}
+
+      function isAdmin() {
+        return adminSessionVerified === true;
+      }
+
+      function saveState() {
+        try {
+          const payload = { ...state, _sig: computeTamperSig(state) };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        } catch (_) {}
+        try {
+          const pName = (window.Telegram?.WebApp?.initDataUnsafe?.user?.first_name || "Вы").trim();
+          dbSavePlayer(currentPlayerId, { ...state, playerName: pName });
+          if (location.protocol === "http:" || location.protocol === "https:") {
+            fetch("/api/player", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ playerId: currentPlayerId, playerName: pName, ...state })
+            }).catch(() => {});
+          }
+        } catch (_) {}
+      }
+
+      function getSlicePower() { return 1 + state.linesLevel + getEquippedBonuses().powerBonus; }
+      function getCoinsPerLine() { return Math.max(1, Math.round((1 + state.coinsLevel * 2) * getEquippedBonuses().coinMult)); }
+      function getLinesUpgradeCost() { return Math.floor(20 + state.linesLevel * 45 + Math.pow(state.linesLevel, 2.15) * 18); }
+      function getCoinsUpgradeCost() { return Math.floor(20 + state.coinsLevel * 35 + Math.pow(state.coinsLevel, 2.0) * 14); }
+
+      function formatNum(n) {
+        if (n >= 1e9) return (n / 1e9).toFixed(1).replace(/\.0$/, "") + "B";
+        if (n >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+        if (n >= 1e4) return (n / 1e3).toFixed(1).replace(/\.0$/, "") + "K";
+        return String(Math.floor(n));
+      }
+
+      // --- Web Audio Synthesizer ---
+      let audioCtx = null;
+      function ensureAudio() {
+        if (!state.soundOn) return null;
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+        return audioCtx;
+      }
+
+      function playStrikeSound(count, weaponTier) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        if (weaponTier && weaponTier.isGun) {
+          osc.type = weaponTier.plasma ? "sawtooth" : "square";
+          const startF = weaponTier.plasma ? 640 : (weaponTier.heavy ? 140 : 320);
+          osc.frequency.setValueAtTime(startF, now);
+          osc.frequency.exponentialRampToValueAtTime(55, now + (state.slowMo ? 0.22 : 0.11));
+          gain.gain.setValueAtTime(0.11, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + (state.slowMo ? 0.24 : 0.12));
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.25);
+          return;
+        }
+        const baseFreq = (state.slowMo ? 150 : 240) + Math.min(count * 8, 360);
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.6, now + (state.slowMo ? 0.1 : 0.05));
+        gain.gain.setValueAtTime(0.09, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + (state.slowMo ? 0.15 : 0.08));
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.16);
+      }
+
+      function playUiSound(type = "buy") {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        if (type === "chest") {
+          osc.frequency.setValueAtTime(440, now);
+          osc.frequency.setValueAtTime(554, now + 0.07);
+          osc.frequency.setValueAtTime(659, now + 0.14);
+          osc.frequency.setValueAtTime(880, now + 0.21);
+          gain.gain.setValueAtTime(0.11, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.42);
+        } else {
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(780, now + 0.065);
+          gain.gain.setValueAtTime(0.075, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.09);
+        }
+      }
+
+      // --- Canvas & Stickman Strike Gameplay ---
+      const arenaWrap = document.getElementById("arenaWrap");
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+
+      let W = 300;
+      let H = 500;
+      let dpr = 1;
+
+      const LINE_GAP = 11;
+      const TOP_CLEARANCE = 152;
+
+      const hero = {
+        x: 150,
+        y: 102,
+        targetX: 150,
+        targetY: 102,
+        vy: 0,
+        isAirborne: false,
+        landTimer: 0,
+        landDuration: 0.85,
+        hp: 100,
+        maxHp: 100,
+        hurtFlash: 0,
+        petTimer: 0,
+        headRadius: 8.5,
+        hue: 195,
+        swingProgress: 1,
+        swingSide: 1,
+        slashArcAge: 1,
+        cooldownLeft: 0
+      };
+
+      let cameraY = 0;
+      let targetCameraY = 0;
+      let nextLineWorldY = 160;
+      let lines = [];
+      let particles = [];
+      let pixelFragments = [];
+      let floatingTexts = [];
+      let gunShots = [];
+      let activeBoss = null;
+      let nextBossAt = 500;
+      const BOSS_TYPES = [
+        { kind: "cyber", name: "Кибер-страж", body: "#0f172a", glow: "#22d3ee", eye: "#38bdf8" },
+        { kind: "golem", name: "Теневой голем", body: "#1e1b4b", glow: "#a855f7", eye: "#e879f9" },
+        { kind: "demon", name: "Пустотный демон", body: "#2a0a18", glow: "#f43f5e", eye: "#fb7185" },
+        { kind: "reaper", name: "Кристальный жнец", body: "#06281e", glow: "#34d399", eye: "#6ee7b7" }
+      ];
+      let wallGlowLeft = 0;
+      let wallGlowRight = 0;
+      let wallColor = "#38bdf8";
+
+      function initLines() {
+        lines = [];
+        nextLineWorldY = TOP_CLEARANCE + 24;
+        cameraY = 0;
+        targetCameraY = 0;
+        hero.x = W * 0.5;
+        hero.targetX = W * 0.5;
+        hero.y = TOP_CLEARANCE - 22;
+        hero.targetY = TOP_CLEARANCE - 22;
+        hero.vy = 0;
+        hero.isAirborne = false;
+        hero.landTimer = 0;
+        activeBoss = null;
+        nextBossAt = state.totalBroken + 500;
+        fillLinesAhead();
+      }
+
+      function fillLinesAhead() {
+        const neededAhead = Math.max(H + 900, Math.min(getSlicePower(), 4096) * LINE_GAP + H + 400);
+        const bottomNeeded = Math.max(cameraY, hero.y) + neededAhead;
+        while (nextLineWorldY < bottomNeeded) {
+          lines.push({
+            y: nextLineWorldY,
+            hueOffset: (nextLineWorldY * 0.25) % 40,
+            broken: false,
+            cutX: W * 0.5,
+            age: 0,
+            droop: 0
+          });
+          nextLineWorldY += LINE_GAP;
+        }
+      }
+
+      function resizeCanvas() {
+        const rect = arenaWrap.getBoundingClientRect();
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        W = Math.max(180, Math.floor(rect.width));
+        H = Math.max(260, Math.floor(rect.height));
+        canvas.width = Math.floor(W * dpr);
+        canvas.height = Math.floor(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        hero.x = Math.max(36, Math.min(W - 36, hero.x));
+        hero.targetX = Math.max(36, Math.min(W - 36, hero.targetX));
+        fillLinesAhead();
+      }
+
+      function getEquippedEffect() { return LINE_EFFECTS.find(e => e.id === state.equippedEffect) || LINE_EFFECTS[0]; }
+      function getEquippedSkin() { return BALL_SKINS.find(s => s.id === state.equippedSkin) || BALL_SKINS[0]; }
+      function getEquippedWeaponSkin() { return WEAPON_SKINS.find(w => w.id === state.equippedWeapon) || WEAPON_SKINS[0]; }
+
+      function spawnEffectVisuals(line, hitX, effect, detailScale = 1) {
+        const mode = effect.breakMode;
+        if (mode === "pixel") {
+          const count = Math.max(4, Math.round(14 * detailScale));
+          for (let i = 0; i < count; i++) {
+            const px = 4 + (W - 8) * (i / Math.max(1, count - 1));
+            pixelFragments.push({
+              x: px, y: line.y,
+              vx: (px < hitX ? -1 : 1) * (12 + Math.random() * 40),
+              vy: 25 + Math.random() * 90,
+              size: 3 + Math.random() * 2.5,
+              color: i % 2 === 0 ? effect.color : effect.secondary,
+              life: 0, maxLife: 0.75 + Math.random() * 0.35, kind: "pixel"
+            });
+          }
+        } else if (mode === "ash") {
+          const count = Math.max(4, Math.round(16 * detailScale));
+          for (let i = 0; i < count; i++) {
+            const px = 4 + (W - 8) * (i / Math.max(1, count - 1));
+            pixelFragments.push({
+              x: px, y: line.y,
+              vx: (Math.random() - 0.5) * 38,
+              vy: -18 - Math.random() * 55,
+              size: 2.2 + Math.random() * 2.5,
+              color: i % 3 === 0 ? "#ffffff" : (i % 2 === 0 ? effect.color : effect.secondary),
+              life: 0, maxLife: 0.85 + Math.random() * 0.4, kind: "ash"
+            });
+          }
+        } else if (mode === "quantum") {
+          const count = Math.max(4, Math.round(12 * detailScale));
+          for (let i = 0; i < count; i++) {
+            const px = 8 + (W - 16) * (i / Math.max(1, count - 1));
+            pixelFragments.push({
+              x: px, y: line.y + (Math.random() - 0.5) * 6,
+              vx: (Math.random() - 0.5) * 70,
+              vy: (Math.random() - 0.5) * 40,
+              size: 8 + Math.random() * 10,
+              color: i % 2 === 0 ? effect.color : effect.secondary,
+              life: 0, maxLife: 0.55 + Math.random() * 0.25, kind: "dash"
+            });
+          }
+        } else if (mode === "supernova") {
+          const count = Math.max(4, Math.round(18 * detailScale));
+          for (let i = 0; i < count; i++) {
+            const px = 4 + (W - 8) * (i / Math.max(1, count - 1));
+            const angle = Math.atan2(0, px - hitX) + (Math.random() - 0.5) * 1.4;
+            const speed = 35 + Math.random() * 110;
+            pixelFragments.push({
+              x: px, y: line.y,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed + 25,
+              size: 2.5 + Math.random() * 2.5,
+              color: i % 2 === 0 ? effect.color : effect.secondary,
+              life: 0, maxLife: 0.85 + Math.random() * 0.35, kind: "star"
+            });
+          }
+        }
+
+        const pCount = Math.max(2, Math.round((mode === "whip" ? 5 : 7) * detailScale));
+        for (let i = 0; i < pCount; i++) {
+          const angle = (Math.PI * 2 * i) / pCount + (Math.random() - 0.5) * 0.5;
+          const speed = 48 + Math.random() * 125;
+          particles.push({
+            x: hitX, y: line.y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 18,
+            life: 0, maxLife: 0.32 + Math.random() * 0.22,
+            size: mode === "shard" ? 3.4 : 2.2,
+            color: i % 2 === 0 ? effect.color : effect.secondary,
+            isShard: mode === "shard"
+          });
+        }
+      }
+
+      function spawnBoss(topLineY) {
+        const tpl = BOSS_TYPES[Math.floor(Math.random() * BOSS_TYPES.length)];
+        const power = getSlicePower();
+        const hitsNeeded = 3 + Math.floor(Math.random() * 3);
+        const maxHp = Math.max(3, power * hitsNeeded);
+        activeBoss = {
+          ...tpl,
+          x: Math.min(W - 44, Math.max(W * 0.56, 130)),
+          y: topLineY,
+          hp: maxHp,
+          maxHp,
+          hitFlash: 0,
+          attackTimer: 0,
+          attackInterval: 1.85,
+          slamProgress: 1,
+          slamDealt: true,
+          damage: 22 + Math.floor(Math.random() * 8),
+          scale: 1
+        };
+      }
+
+      function performTapStrike(tapX) {
+        ensureAudio();
+        if (hero.cooldownLeft > 0) return;
+
+        const power = getSlicePower();
+        const effect = getEquippedEffect();
+        const cpl = getCoinsPerLine();
+
+        if (activeBoss) {
+          hero.targetX = Math.max(40, activeBoss.x - 46);
+          hero.swingProgress = 0;
+          hero.slashArcAge = 0;
+          hero.swingSide = 1;
+          hero.hue = (hero.hue + 22) % 360;
+          hero.cooldownLeft = getStrikeCooldown();
+
+          const wTier = getCurrentWeaponTier();
+          const wSkin = getEquippedWeaponSkin();
+          const dmg = power;
+          activeBoss.hp = Math.max(0, activeBoss.hp - dmg);
+          activeBoss.hitFlash = 1.0;
+
+          if (wTier.isGun) {
+            const shotCount = wTier.shots || 1;
+            const spread = wTier.spread || 0;
+            const shotColor = wSkin.rainbow ? `hsl(${(animClock * 140) % 360}, 95%, 70%)` : (wTier.plasma ? wSkin.glow : "#fde047");
+            for (let s = 0; s < shotCount; s++) {
+              const offset = shotCount > 1 ? ((s / (shotCount - 1)) - 0.5) * spread : 0;
+              gunShots.push({
+                x1: hero.x + 14,
+                y1: hero.y - 4,
+                x2: activeBoss.x,
+                y2: activeBoss.y - 22 + offset * 0.7,
+                color: shotColor,
+                width: wTier.beam ? 4.2 : (wTier.heavy ? 5.5 : 2.2),
+                life: 0,
+                maxLife: wTier.beam ? 0.34 : 0.22
+              });
+            }
+          }
+
+          for (let i = 0; i < 10; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 60 + Math.random() * 140;
+            particles.push({
+              x: activeBoss.x,
+              y: activeBoss.y - 22,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd - 30,
+              life: 0,
+              maxLife: 0.35 + Math.random() * 0.2,
+              size: 2.8,
+              color: i % 2 === 0 ? activeBoss.glow : activeBoss.eye,
+              isShard: true
+            });
+          }
+
+          floatingTexts.push({
+            x: activeBoss.x,
+            y: activeBoss.y - 54,
+            text: `-${formatNum(dmg)}`,
+            life: 0,
+            maxLife: 0.85
+          });
+
+          playStrikeSound(dmg, wTier);
+
+          if (activeBoss.hp <= 0) {
+            for (let i = 0; i < 28; i++) {
+              const ang = (Math.PI * 2 * i) / 28;
+              const spd = 80 + Math.random() * 180;
+              particles.push({
+                x: activeBoss.x,
+                y: activeBoss.y - 24,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd - 40,
+                life: 0,
+                maxLife: 0.65 + Math.random() * 0.3,
+                size: 3.5,
+                color: i % 2 === 0 ? activeBoss.glow : "#fde047",
+                isShard: true
+              });
+            }
+            const bossReward = Math.max(50, Math.floor(state.coins * 0.1));
+            state.coins += bossReward;
+            floatingTexts.push({
+              x: activeBoss.x,
+              y: activeBoss.y - 72,
+              text: `БОСС ПОВЕРЖЕН! +${formatNum(bossReward)}`,
+              life: 0,
+              maxLife: 1.25
+            });
+            playUiSound("chest");
+            hero.hp = hero.maxHp;
+            activeBoss = null;
+            nextBossAt = state.totalBroken + 500;
+          }
+
+          updateHud();
+          saveState();
+          return;
+        }
+
+        fillLinesAhead();
+
+        hero.targetX = Math.max(40, Math.min(W - 40, tapX));
+        hero.swingProgress = 0;
+        hero.slashArcAge = 0;
+        hero.swingSide *= -1;
+        hero.hue = (hero.hue + 22) % 360;
+        hero.cooldownLeft = getStrikeCooldown();
+
+        let brokenCount = 0;
+        let lastBrokenY = hero.y;
+
+        for (let i = 0; i < lines.length && brokenCount < power; i++) {
+          const line = lines[i];
+          if (line.broken) continue;
+          line.broken = true;
+          line.cutX = hero.x;
+          line.age = 0;
+          line.droop = 0;
+          lastBrokenY = line.y;
+
+          if (brokenCount < 24 || brokenCount % Math.max(1, Math.floor(power / 24)) === 0) {
+            const detailScale = power > 32 ? 0.35 : 1;
+            spawnEffectVisuals(line, hero.x, effect, detailScale);
+          }
+          brokenCount++;
+        }
+
+        if (brokenCount > 0) {
+          const totalEarned = brokenCount * cpl;
+          state.coins += totalEarned;
+          state.totalBroken += brokenCount;
+          wallGlowLeft = 1;
+          wallGlowRight = 1;
+          wallColor = effect.color;
+          const wTier = getCurrentWeaponTier();
+          const wSkin = getEquippedWeaponSkin();
+          if (wTier.isGun) {
+            const shotCount = wTier.shots || 1;
+            const spread = wTier.spread || 0;
+            const shotColor = wSkin.rainbow ? `hsl(${(animClock * 140) % 360}, 95%, 70%)` : (wTier.plasma ? wSkin.glow : "#fde047");
+            for (let s = 0; s < shotCount; s++) {
+              const offset = shotCount > 1 ? ((s / (shotCount - 1)) - 0.5) * spread : 0;
+              gunShots.push({
+                x1: hero.x + hero.swingSide * 10,
+                y1: hero.y + 18,
+                x2: hero.x + offset * 2.2,
+                y2: lastBrokenY + 14,
+                color: shotColor,
+                width: wTier.beam ? 4.2 : (wTier.heavy ? 5.5 : 2.2),
+                life: 0,
+                maxLife: wTier.beam ? 0.34 : 0.22
+              });
+            }
+          }
+          playStrikeSound(brokenCount, wTier);
+
+          floatingTexts.push({
+            x: Math.max(36, Math.min(W - 36, hero.x)),
+            y: lastBrokenY - 14,
+            text: `+${formatNum(totalEarned)}`,
+            life: 0,
+            maxLife: 0.85
+          });
+
+          if (!activeBoss && state.totalBroken >= nextBossAt) {
+            let nextLine = null;
+            for (let i = 0; i < lines.length; i++) {
+              if (!lines[i].broken) { nextLine = lines[i]; break; }
+            }
+            if (nextLine) spawnBoss(nextLine.y);
+          }
+
+          updateHud();
+          saveState();
+        }
+      }
+
+      canvas.addEventListener("pointerdown", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        performTapStrike(e.clientX - rect.left);
+      });
+
+      // --- Loop ---
+      let lastTime = performance.now();
+      let animClock = 0;
+      let cooldownHudTimer = 0;
+
+      function update(rawDt) {
+        if (hero.cooldownLeft > 0) {
+          hero.cooldownLeft = Math.max(0, hero.cooldownLeft - rawDt);
+        }
+
+        const dt = rawDt * (state.slowMo ? 0.25 : 1);
+        animClock += dt;
+
+        fillLinesAhead();
+
+        let topIntactLine = null;
+        for (let i = 0; i < lines.length; i++) {
+          if (!lines[i].broken) {
+            topIntactLine = lines[i];
+            break;
+          }
+        }
+
+        if (topIntactLine) {
+          hero.targetY = topIntactLine.y - 36;
+        }
+
+        if (hero.hurtFlash > 0) hero.hurtFlash = Math.max(0, hero.hurtFlash - rawDt * 4.5);
+
+        const activePet = PETS_CATALOG.find(p => p.id === state.equippedPet);
+        if (activePet) {
+          hero.petTimer += dt;
+          if (hero.petTimer >= activePet.interval) {
+            hero.petTimer = 0;
+            const petX = hero.x - 32;
+            const petY = hero.y - 24;
+            const petColor = activePet.rainbow ? `hsl(${(animClock * 140) % 360}, 95%, 70%)` : activePet.color;
+            if (activeBoss) {
+              const dmg = activePet.power;
+              activeBoss.hp = Math.max(0, activeBoss.hp - dmg);
+              activeBoss.hitFlash = 0.7;
+              gunShots.push({ x1: petX, y1: petY, x2: activeBoss.x, y2: activeBoss.y - 22, color: petColor, width: 2.4, life: 0, maxLife: 0.2 });
+              floatingTexts.push({ x: activeBoss.x, y: activeBoss.y - 48, text: `-${dmg}`, color: petColor, life: 0, maxLife: 0.65 });
+              if (activeBoss.hp <= 0) {
+                const bossReward = Math.max(50, Math.floor(state.coins * 0.1));
+                state.coins += bossReward;
+                floatingTexts.push({ x: activeBoss.x, y: activeBoss.y - 70, text: `БОСС ПОВЕРЖЕН! +${formatNum(bossReward)}`, life: 0, maxLife: 1.25 });
+                hero.hp = hero.maxHp;
+                activeBoss = null;
+                nextBossAt = state.totalBroken + 500;
+              }
+              updateHud(); saveState();
+            } else {
+              let broke = 0;
+              let lastY = hero.y;
+              const effect = getEquippedEffect();
+              for (let i = 0; i < lines.length && broke < activePet.power; i++) {
+                const l = lines[i];
+                if (l.broken) continue;
+                l.broken = true;
+                l.cutX = hero.x;
+                l.age = 0;
+                l.droop = 0;
+                lastY = l.y;
+                spawnEffectVisuals(l, hero.x, effect, 0.5);
+                broke++;
+              }
+              if (broke > 0) {
+                const earned = broke * getCoinsPerLine();
+                state.coins += earned;
+                state.totalBroken += broke;
+                gunShots.push({ x1: petX, y1: petY, x2: hero.x, y2: lastY, color: petColor, width: 2.2, life: 0, maxLife: 0.18 });
+                floatingTexts.push({ x: petX, y: petY - 12, text: `+${formatNum(earned)}`, color: petColor, life: 0, maxLife: 0.65 });
+                if (state.totalBroken >= nextBossAt) {
+                  const nl = lines.find(x => !x.broken);
+                  if (nl) spawnBoss(nl.y);
+                }
+                updateHud(); saveState();
+              }
+            }
+          }
+        }
+
+        if (activeBoss) {
+          if (topIntactLine) activeBoss.y = topIntactLine.y;
+          hero.targetX = Math.max(40, activeBoss.x - 46);
+          if (activeBoss.hitFlash > 0) activeBoss.hitFlash = Math.max(0, activeBoss.hitFlash - rawDt * 5);
+
+          if (activeBoss.slamProgress < 1) {
+            activeBoss.slamProgress = Math.min(1, activeBoss.slamProgress + dt * 2.1);
+            if (!activeBoss.slamDealt && activeBoss.slamProgress >= 0.55) {
+              activeBoss.slamDealt = true;
+              const dmg = activeBoss.damage;
+              hero.hp = Math.max(0, hero.hp - dmg);
+              hero.hurtFlash = 1.0;
+
+              for (let p = 0; p < 10; p++) {
+                const ang = Math.PI + (Math.random() - 0.5) * Math.PI;
+                const spd = 40 + Math.random() * 110;
+                particles.push({
+                  x: hero.x + 18,
+                  y: activeBoss.y - 2,
+                  vx: Math.cos(ang) * spd,
+                  vy: -Math.abs(Math.sin(ang) * spd) - 15,
+                  life: 0,
+                  maxLife: 0.35 + Math.random() * 0.2,
+                  size: 3,
+                  color: activeBoss.glow,
+                  isShard: true
+                });
+              }
+
+              floatingTexts.push({
+                x: hero.x,
+                y: hero.y - 34,
+                text: `-${dmg} HP`,
+                color: "#fb7185",
+                life: 0,
+                maxLife: 0.9
+              });
+
+              if (hero.hp <= 0) {
+                state.coins = Math.floor(state.coins * 0.5);
+                hero.hp = hero.maxHp;
+                activeBoss.attackTimer = 0;
+                floatingTexts.push({
+                  x: hero.x,
+                  y: hero.y - 52,
+                  text: "ПОРАЖЕНИЕ! -50% монет",
+                  color: "#f43f5e",
+                  life: 0,
+                  maxLife: 1.4
+                });
+                saveState();
+              }
+              updateHud();
+            }
+          } else {
+            activeBoss.attackTimer += dt;
+            if (activeBoss.attackTimer >= activeBoss.attackInterval) {
+              activeBoss.attackTimer = 0;
+              activeBoss.slamProgress = 0;
+              activeBoss.slamDealt = false;
+            }
+          }
+        }
+
+        hero.x += (hero.targetX - hero.x) * Math.min(1, dt * 14);
+
+        if (hero.y < hero.targetY - 1.5) {
+          hero.isAirborne = true;
+          hero.landTimer = 0;
+          hero.vy = Math.min(1150, hero.vy + 1700 * dt);
+          hero.y += hero.vy * dt;
+          if (hero.y >= hero.targetY) {
+            hero.y = hero.targetY;
+            const impactSpeed = hero.vy;
+            hero.vy = 0;
+            hero.isAirborne = false;
+            if (impactSpeed > 140) {
+              hero.landTimer = 0.001;
+              for (let d = 0; d < 6; d++) {
+                const dir = d % 2 === 0 ? -1 : 1;
+                particles.push({
+                  x: hero.x + dir * (4 + Math.random() * 6),
+                  y: hero.y + 21,
+                  vx: dir * (28 + Math.random() * 55),
+                  vy: -(18 + Math.random() * 38),
+                  life: 0,
+                  maxLife: 0.35 + Math.random() * 0.2,
+                  size: 2.2,
+                  color: "#7dd3fc",
+                  isShard: false
+                });
+              }
+            }
+          }
+        } else {
+          hero.y += (hero.targetY - hero.y) * Math.min(1, dt * 16);
+          hero.vy = 0;
+          hero.isAirborne = false;
+          if (hero.landTimer > 0) {
+            hero.landTimer += dt;
+            if (hero.landTimer >= hero.landDuration) {
+              hero.landTimer = 0;
+            }
+          }
+        }
+
+        if (hero.swingProgress < 1) hero.swingProgress = Math.min(1, hero.swingProgress + dt * 4.8);
+        if (hero.slashArcAge < 1) hero.slashArcAge = Math.min(1, hero.slashArcAge + dt * 3.8);
+
+        const desiredCam = hero.y - H * 0.30;
+        if (desiredCam > targetCameraY) {
+          targetCameraY = desiredCam;
+        }
+        cameraY += (targetCameraY - cameraY) * Math.min(1, dt * 10);
+
+        for (let i = lines.length - 1; i >= 0; i--) {
+          const l = lines[i];
+          if (l.broken) {
+            l.age += dt;
+            l.droop += (48 + l.age * 135) * dt;
+            if (l.age > 1.65 || l.y - cameraY < -180) lines.splice(i, 1);
+          } else if (l.y - cameraY < -80) {
+            lines.splice(i, 1);
+          }
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.life += dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy += 240 * dt;
+          if (p.life >= p.maxLife) particles.splice(i, 1);
+        }
+        if (particles.length > 420) particles.splice(0, particles.length - 420);
+
+        for (let i = pixelFragments.length - 1; i >= 0; i--) {
+          const pf = pixelFragments[i];
+          pf.life += dt;
+          pf.vx *= Math.max(0, 1 - 1.8 * dt);
+          pf.x += pf.vx * dt;
+          pf.y += pf.vy * dt;
+          if (pf.kind === "pixel") pf.vy += 110 * dt;
+          if (pf.life >= pf.maxLife) pixelFragments.splice(i, 1);
+        }
+        if (pixelFragments.length > 480) pixelFragments.splice(0, pixelFragments.length - 480);
+
+        for (let i = gunShots.length - 1; i >= 0; i--) {
+          gunShots[i].life += dt;
+          if (gunShots[i].life >= gunShots[i].maxLife) gunShots.splice(i, 1);
+        }
+
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+          const ft = floatingTexts[i];
+          ft.life += dt;
+          ft.y -= 34 * dt;
+          if (ft.life >= ft.maxLife) floatingTexts.splice(i, 1);
+        }
+
+        wallGlowLeft = Math.max(0, wallGlowLeft - dt * 2.5);
+        wallGlowRight = Math.max(0, wallGlowRight - dt * 2.5);
+
+        cooldownHudTimer += rawDt;
+        if (cooldownHudTimer >= 0.05) {
+          cooldownHudTimer = 0;
+          updateCooldownHud();
+        }
+      }
+
+      function drawDetailedWeapon(targetCtx, weaponType, skin, timeSec, scale = 1) {
+        const p = skin.rainbow ? `hsl(${(timeSec * 140) % 360}, 95%, 76%)` : skin.primary;
+        const s = skin.rainbow ? `hsl(${(timeSec * 140 + 95) % 360}, 88%, 44%)` : skin.secondary;
+        const g = skin.rainbow ? `hsl(${(timeSec * 140 + 40) % 360}, 95%, 64%)` : skin.glow;
+
+        targetCtx.save();
+        targetCtx.scale(scale, scale);
+        targetCtx.shadowBlur = 9;
+        targetCtx.shadowColor = g;
+
+        const metalGrad = targetCtx.createLinearGradient(-7, 0, 7, 0);
+        metalGrad.addColorStop(0, s);
+        metalGrad.addColorStop(0.32, p);
+        metalGrad.addColorStop(0.5, "#ffffff");
+        metalGrad.addColorStop(0.7, p);
+        metalGrad.addColorStop(1, s);
+
+        const woodGrad = targetCtx.createLinearGradient(-4, 0, 4, 0);
+        woodGrad.addColorStop(0, "#451a03");
+        woodGrad.addColorStop(0.5, "#92400e");
+        woodGrad.addColorStop(1, "#290f02");
+
+        const drawWrappedGrip = (x, y, w, h) => {
+          targetCtx.fillStyle = "#111827";
+          targetCtx.fillRect(x, y, w, h);
+          targetCtx.strokeStyle = s;
+          targetCtx.lineWidth = 0.9;
+          for (let gy = y + 2; gy < y + h - 1; gy += 3) {
+            targetCtx.beginPath();
+            targetCtx.moveTo(x, gy);
+            targetCtx.lineTo(x + w, gy + 2);
+            targetCtx.stroke();
+          }
+          targetCtx.fillStyle = g;
+          targetCtx.beginPath();
+          targetCtx.arc(0, y, w * 0.62, 0, Math.PI * 2);
+          targetCtx.fill();
+        };
+
+        if (weaponType === "bat") {
+          drawWrappedGrip(-2.2, -9, 4.4, 11);
+          targetCtx.beginPath();
+          targetCtx.moveTo(-2.2, 2);
+          targetCtx.lineTo(-5.8, 25);
+          targetCtx.quadraticCurveTo(0, 32, 5.8, 25);
+          targetCtx.lineTo(2.2, 2);
+          targetCtx.closePath();
+          targetCtx.fillStyle = metalGrad;
+          targetCtx.fill();
+          targetCtx.strokeStyle = s;
+          targetCtx.lineWidth = 1.1;
+          targetCtx.stroke();
+          targetCtx.fillStyle = g;
+          targetCtx.fillRect(-4.6, 20, 9.2, 2.2);
+          targetCtx.fillRect(-3.6, 15, 7.2, 1.5);
+        } else if (weaponType === "knife") {
+          drawWrappedGrip(-2.1, -7, 4.2, 8);
+          targetCtx.fillStyle = s;
+          targetCtx.fillRect(-5.5, 1, 11, 2.6);
+          targetCtx.beginPath();
+          targetCtx.moveTo(-3.2, 3.6);
+          targetCtx.lineTo(3.2, 3.6);
+          targetCtx.lineTo(3.2, 16);
+          targetCtx.quadraticCurveTo(1.5, 22, 0, 26);
+          targetCtx.lineTo(-3.2, 18);
+          targetCtx.closePath();
+          targetCtx.fillStyle = metalGrad;
+          targetCtx.fill();
+          targetCtx.fillStyle = s;
+          for (let sy = 6; sy < 15; sy += 3) targetCtx.fillRect(-3.6, sy, 1.6, 1.4);
+          targetCtx.fillStyle = "rgba(255,255,255,0.65)";
+          targetCtx.fillRect(-0.5, 5, 1, 13);
+        } else if (weaponType === "dual") {
+          drawWrappedGrip(-1.8, -6, 3.6, 7);
+          targetCtx.fillStyle = g;
+          targetCtx.fillRect(-5, 1, 10, 2);
+          targetCtx.beginPath();
+          targetCtx.moveTo(-2.6, 3);
+          targetCtx.lineTo(2.6, 3);
+          targetCtx.quadraticCurveTo(3.4, 15, 0, 28);
+          targetCtx.quadraticCurveTo(-2.8, 17, -2.6, 3);
+          targetCtx.closePath();
+          targetCtx.fillStyle = metalGrad;
+          targetCtx.fill();
+          targetCtx.strokeStyle = "#ffffff";
+          targetCtx.lineWidth = 0.6;
+          targetCtx.beginPath();
+          targetCtx.moveTo(0, 5);
+          targetCtx.lineTo(0, 23);
+          targetCtx.stroke();
+        } else if (weaponType === "katana") {
+          drawWrappedGrip(-2, -10, 4, 11);
+          targetCtx.fillStyle = g;
+          targetCtx.beginPath();
+          targetCtx.ellipse(0, 1.5, 6.5, 2.2, 0, 0, Math.PI * 2);
+          targetCtx.fill();
+          targetCtx.beginPath();
+          targetCtx.moveTo(-2.2, 3);
+          targetCtx.quadraticCurveTo(4.8, 21, 1.2, 39);
+          targetCtx.lineTo(-2.2, 35);
+          targetCtx.closePath();
+          targetCtx.fillStyle = metalGrad;
+          targetCtx.fill();
+          targetCtx.strokeStyle = "#ffffff";
+          targetCtx.lineWidth = 0.9;
+          targetCtx.beginPath();
+          targetCtx.moveTo(0.8, 5);
+          targetCtx.quadraticCurveTo(3.8, 21, 1.2, 38);
+          targetCtx.stroke();
+        } else if (weaponType === "axe") {
+          targetCtx.fillStyle = woodGrad;
+          targetCtx.fillRect(-2, -9, 4, 37);
+          targetCtx.fillStyle = g;
+          targetCtx.fillRect(-2.6, 12, 5.2, 16);
+          targetCtx.beginPath();
+          targetCtx.moveTo(0, 13);
+          targetCtx.quadraticCurveTo(16, 7, 14.5, 28);
+          targetCtx.quadraticCurveTo(6, 24, 0, 26);
+          targetCtx.quadraticCurveTo(-6, 24, -14.5, 28);
+          targetCtx.quadraticCurveTo(-16, 7, 0, 13);
+          targetCtx.closePath();
+          targetCtx.fillStyle = metalGrad;
+          targetCtx.fill();
+          targetCtx.strokeStyle = "#ffffff";
+          targetCtx.lineWidth = 0.9;
+          targetCtx.stroke();
+        } else if (weaponType === "hammer") {
+          targetCtx.fillStyle = woodGrad;
+          targetCtx.fillRect(-2.3, -9, 4.6, 35);
+          targetCtx.fillStyle = metalGrad;
+          targetCtx.beginPath();
+          targetCtx.moveTo(-14, 16);
+          targetCtx.lineTo(14, 16);
+          targetCtx.lineTo(12, 29);
+          targetCtx.lineTo(-12, 29);
+          targetCtx.closePath();
+          targetCtx.fill();
+          targetCtx.strokeStyle = s;
+          targetCtx.lineWidth = 1.4;
+          targetCtx.stroke();
+          targetCtx.fillStyle = g;
+          targetCtx.fillRect(-4.5, 19, 9, 7);
+          targetCtx.fillStyle = "#ffffff";
+          targetCtx.fillRect(-13.5, 17, 2.2, 11);
+          targetCtx.fillRect(11.3, 17, 2.2, 11);
+        } else if (weaponType === "scythe") {
+          targetCtx.fillStyle = "#1e293b";
+          targetCtx.fillRect(-2, -10, 4, 41);
+          targetCtx.fillStyle = g;
+          targetCtx.fillRect(-3.2, 25, 6.4, 4);
+          targetCtx.beginPath();
+          targetCtx.moveTo(-2, 27);
+          targetCtx.quadraticCurveTo(21, 21, 24, 40);
+          targetCtx.quadraticCurveTo(12, 30, -2, 32);
+          targetCtx.closePath();
+          targetCtx.fillStyle = metalGrad;
+          targetCtx.fill();
+          targetCtx.strokeStyle = "#ffffff";
+          targetCtx.lineWidth = 0.9;
+          targetCtx.stroke();
+        } else if (weaponType === "trident") {
+          targetCtx.fillStyle = "#1e293b";
+          targetCtx.fillRect(-2, -10, 4, 31);
+          targetCtx.fillStyle = g;
+          targetCtx.fillRect(-10, 19.5, 20, 3.5);
+          for (const tx of [-8.5, 0, 8.5]) {
+            targetCtx.beginPath();
+            targetCtx.moveTo(tx - 2.3, 22);
+            targetCtx.lineTo(tx + 2.3, 22);
+            targetCtx.lineTo(tx, tx === 0 ? 40 : 34);
+            targetCtx.closePath();
+            targetCtx.fillStyle = metalGrad;
+            targetCtx.fill();
+          }
+        } else if (weaponType === "glaive") {
+          targetCtx.fillStyle = woodGrad;
+          targetCtx.fillRect(-2, -11, 4, 34);
+          targetCtx.fillStyle = g;
+          targetCtx.fillRect(-3.5, 19, 7, 3);
+          targetCtx.beginPath();
+          targetCtx.moveTo(-3.2, 22);
+          targetCtx.lineTo(6, 22);
+          targetCtx.quadraticCurveTo(12, 32, 0, 43);
+          targetCtx.lineTo(-5, 35);
+          targetCtx.closePath();
+          targetCtx.fillStyle = metalGrad;
+          targetCtx.fill();
+        } else if (weaponType === "chainsaw") {
+          targetCtx.fillStyle = s;
+          targetCtx.fillRect(-6, -6, 12, 14);
+          targetCtx.fillStyle = g;
+          targetCtx.fillRect(-3.5, -2, 7, 5);
+          targetCtx.fillStyle = "#0f172a";
+          targetCtx.fillRect(-4, 8, 8, 27);
+          targetCtx.fillStyle = metalGrad;
+          targetCtx.fillRect(-2.5, 9, 5, 25);
+          targetCtx.fillStyle = "#ffffff";
+          for (let ty = 10; ty < 34; ty += 4.2) {
+            targetCtx.fillRect(-6, ty, 2.2, 2.3);
+            targetCtx.fillRect(3.8, ty + 2, 2.2, 2.3);
+          }
+        } else if (weaponType === "lightsaber") {
+          targetCtx.fillStyle = "#334155";
+          targetCtx.fillRect(-2.8, -9, 5.6, 13);
+          targetCtx.fillStyle = "#0f172a";
+          targetCtx.fillRect(-3, -4, 6, 3);
+          targetCtx.fillStyle = g;
+          targetCtx.fillRect(-3.8, 1, 7.6, 3);
+          targetCtx.fillStyle = "#ffffff";
+          targetCtx.shadowBlur = 18;
+          targetCtx.shadowColor = g;
+          targetCtx.fillRect(-2.5, 4, 5, 37);
+          targetCtx.strokeStyle = p;
+          targetCtx.lineWidth = 2;
+          targetCtx.strokeRect(-2.5, 4, 5, 37);
+        } else if (weaponType === "lance") {
+          targetCtx.fillStyle = "#1e293b";
+          targetCtx.fillRect(-2.2, -10, 4.4, 24);
+          targetCtx.fillStyle = g;
+          targetCtx.fillRect(-7, 13, 14, 3);
+          targetCtx.beginPath();
+          targetCtx.moveTo(-6.8, 16);
+          targetCtx.lineTo(6.8, 16);
+          targetCtx.lineTo(0, 44);
+          targetCtx.closePath();
+          targetCtx.fillStyle = metalGrad;
+          targetCtx.fill();
+          targetCtx.fillStyle = g;
+          targetCtx.fillRect(-1.2, 18, 2.4, 20);
+        } else if (weaponType === "infinity" || weaponType === "death_sword" || weaponType === "sun_blade" || weaponType === "void_ripper") {
+          const len = weaponType === "void_ripper" ? 46 : 42;
+          drawWrappedGrip(-2.5, -10, 5, 11);
+          targetCtx.fillStyle = g;
+          targetCtx.beginPath();
+          targetCtx.moveTo(-11, 0);
+          targetCtx.lineTo(11, 0);
+          targetCtx.lineTo(8, 4.5);
+          targetCtx.lineTo(-8, 4.5);
+          targetCtx.closePath();
+          targetCtx.fill();
+          targetCtx.beginPath();
+          targetCtx.moveTo(-5.8, 4.5);
+          targetCtx.lineTo(5.8, 4.5);
+          targetCtx.lineTo(4.4, len - 8);
+          targetCtx.lineTo(0, len);
+          targetCtx.lineTo(-4.4, len - 8);
+          targetCtx.closePath();
+          targetCtx.fillStyle = metalGrad;
+          targetCtx.fill();
+          targetCtx.fillStyle = weaponType === "death_sword" ? "#f43f5e" : (weaponType === "sun_blade" ? "#fde047" : g);
+          targetCtx.fillRect(-1.5, 8, 3, len - 17);
+        } else if (weaponType === "pistol") {
+          targetCtx.fillStyle = "#1e293b";
+          targetCtx.fillRect(-5.2, -4, 4.5, 9);
+          targetCtx.fillStyle = "#0f172a";
+          targetCtx.fillRect(-5.2, 3, 7.2, 5);
+          targetCtx.fillStyle = metalGrad;
+          targetCtx.fillRect(-4.8, 5, 5.5, 17);
+          targetCtx.fillStyle = "#0f172a";
+          targetCtx.fillRect(-2, 19, 2.2, 3);
+        } else if (weaponType === "revolver") {
+          targetCtx.fillStyle = woodGrad;
+          targetCtx.fillRect(-5, -5, 4.8, 9);
+          targetCtx.fillStyle = s;
+          targetCtx.fillRect(-5.2, 4, 7.5, 7.5);
+          targetCtx.fillStyle = "#0f172a";
+          targetCtx.fillRect(-4.2, 5.5, 1.5, 4.5);
+          targetCtx.fillRect(-0.8, 5.5, 1.5, 4.5);
+          targetCtx.fillStyle = metalGrad;
+          targetCtx.fillRect(-2.8, 11.5, 3.6, 15);
+        } else if (weaponType === "uzi") {
+          targetCtx.fillStyle = "#1e293b";
+          targetCtx.fillRect(-4.5, -3, 5, 8);
+          targetCtx.fillStyle = "#0f172a";
+          targetCtx.fillRect(-11, 6, 6.5, 3.5);
+          targetCtx.fillStyle = metalGrad;
+          targetCtx.fillRect(-4.8, 4, 7, 18);
+          targetCtx.fillStyle = s;
+          targetCtx.fillRect(-2.5, 22, 2.5, 4);
+        } else if (weaponType === "shotgun") {
+          targetCtx.fillStyle = woodGrad;
+          targetCtx.fillRect(-4, -9, 5, 12);
+          targetCtx.fillStyle = metalGrad;
+          targetCtx.fillRect(-4, 3, 5, 29);
+          targetCtx.fillStyle = woodGrad;
+          targetCtx.fillRect(-1.2, 12, 4.2, 11);
+          targetCtx.fillStyle = s;
+          targetCtx.fillRect(-3.8, 30, 4.6, 2.5);
+        } else if (weaponType === "rifle") {
+          targetCtx.fillStyle = "#1e293b";
+          targetCtx.fillRect(-3.5, -10, 5, 12);
+          targetCtx.fillStyle = metalGrad;
+          targetCtx.fillRect(-4, 2, 6.2, 29);
+          targetCtx.fillStyle = "#0f172a";
+          targetCtx.beginPath();
+          targetCtx.moveTo(-4, 10);
+          targetCtx.lineTo(-10.5, 12);
+          targetCtx.lineTo(-9.5, 16);
+          targetCtx.lineTo(-4, 14);
+          targetCtx.closePath();
+          targetCtx.fill();
+          targetCtx.fillStyle = "#38bdf8";
+          targetCtx.fillRect(2.4, 6, 3.4, 8);
+          targetCtx.fillStyle = s;
+          targetCtx.fillRect(-2.8, 31, 3.4, 3);
+        } else if (weaponType === "sniper") {
+          targetCtx.fillStyle = "#1e293b";
+          targetCtx.fillRect(-3.5, -11, 5, 13);
+          targetCtx.fillStyle = metalGrad;
+          targetCtx.fillRect(-3.2, 2, 4.8, 38);
+          targetCtx.fillStyle = "#0f172a";
+          targetCtx.fillRect(2, 5, 4, 14);
+          targetCtx.fillStyle = "#38bdf8";
+          targetCtx.fillRect(2.6, 17, 2.8, 2);
+          targetCtx.fillStyle = s;
+          targetCtx.fillRect(-2.6, 38, 3.6, 3.5);
+        } else if (weaponType === "minigun") {
+          targetCtx.fillStyle = "#0f172a";
+          targetCtx.fillRect(-7, -7, 14, 14);
+          targetCtx.fillStyle = metalGrad;
+          targetCtx.fillRect(-5.6, 7, 2.5, 28);
+          targetCtx.fillRect(-1.2, 7, 2.5, 28);
+          targetCtx.fillRect(3.1, 7, 2.5, 28);
+          targetCtx.fillStyle = g;
+          targetCtx.fillRect(-6.8, 17, 13.6, 2.6);
+          targetCtx.fillRect(-6.8, 27, 13.6, 2.6);
+        } else if (weaponType === "rpg") {
+          targetCtx.fillStyle = "#334155";
+          targetCtx.fillRect(-5.2, -10, 10.4, 32);
+          targetCtx.fillStyle = g;
+          targetCtx.fillRect(-5.8, 2, 11.6, 4);
+          targetCtx.beginPath();
+          targetCtx.moveTo(-6.2, 22);
+          targetCtx.lineTo(6.2, 22);
+          targetCtx.lineTo(0, 36);
+          targetCtx.closePath();
+          targetCtx.fillStyle = "#ef4444";
+          targetCtx.fill();
+        } else if (weaponType === "plasma_gun" || weaponType === "antimatter" || weaponType === "annihilator") {
+          targetCtx.fillStyle = "#0f172a";
+          targetCtx.fillRect(-5.2, -8, 10.4, 15);
+          targetCtx.fillStyle = metalGrad;
+          targetCtx.fillRect(-5.8, 7, 11.6, 25);
+          targetCtx.fillStyle = g;
+          targetCtx.fillRect(-2.4, 9, 4.8, 21);
+          targetCtx.fillStyle = "#ffffff";
+          targetCtx.fillRect(-1, 11, 2, 17);
+        } else if (weaponType === "pulse_blade" || weaponType === "star_katana" || weaponType === "genesis_blade") {
+          const len = weaponType === "genesis_blade" ? 48 : 42;
+          drawWrappedGrip(-2.2, -10, 4.4, 11);
+          targetCtx.fillStyle = g;
+          targetCtx.beginPath(); targetCtx.moveTo(-10, 0); targetCtx.lineTo(10, 0); targetCtx.lineTo(7, 4); targetCtx.lineTo(-7, 4); targetCtx.closePath(); targetCtx.fill();
+          targetCtx.beginPath(); targetCtx.moveTo(-3.6, 4); targetCtx.quadraticCurveTo(5, len * 0.55, 1.2, len); targetCtx.lineTo(-3.6, len - 5); targetCtx.closePath();
+          targetCtx.fillStyle = metalGrad; targetCtx.fill();
+          targetCtx.fillStyle = "#ffffff"; targetCtx.fillRect(-1.2, 7, 2.4, len - 15);
+        } else if (weaponType === "titan_glaive" || weaponType === "nova_lance") {
+          targetCtx.fillStyle = woodGrad; targetCtx.fillRect(-2.2, -11, 4.4, 34);
+          targetCtx.fillStyle = g; targetCtx.fillRect(-7, 19, 14, 3.5);
+          targetCtx.beginPath(); targetCtx.moveTo(-5, 22); targetCtx.lineTo(7, 22); targetCtx.quadraticCurveTo(13, 33, 0, 46); targetCtx.lineTo(-7, 36); targetCtx.closePath();
+          targetCtx.fillStyle = metalGrad; targetCtx.fill();
+        } else if (weaponType === "meteor_hammer") {
+          targetCtx.fillStyle = woodGrad; targetCtx.fillRect(-2.4, -9, 4.8, 34);
+          targetCtx.beginPath(); targetCtx.arc(0, 24, 11, 0, Math.PI * 2); targetCtx.fillStyle = metalGrad; targetCtx.fill();
+          targetCtx.strokeStyle = g; targetCtx.lineWidth = 2; targetCtx.stroke();
+        } else if (weaponType === "chrono_scythe") {
+          targetCtx.fillStyle = "#0f172a"; targetCtx.fillRect(-2, -10, 4, 42);
+          targetCtx.fillStyle = g; targetCtx.beginPath(); targetCtx.arc(0, 29, 5, 0, Math.PI * 2); targetCtx.fill();
+          targetCtx.beginPath(); targetCtx.moveTo(-2, 27); targetCtx.quadraticCurveTo(23, 19, 26, 42); targetCtx.quadraticCurveTo(13, 30, -2, 32); targetCtx.closePath();
+          targetCtx.fillStyle = metalGrad; targetCtx.fill();
+        } else if (weaponType === "gauss_cannon" || weaponType === "ion_blaster" || weaponType === "void_cannon") {
+          targetCtx.fillStyle = "#0f172a"; targetCtx.fillRect(-5.5, -8, 11, 15);
+          targetCtx.fillStyle = metalGrad; targetCtx.fillRect(-6, 7, 12, 27);
+          targetCtx.fillStyle = g; targetCtx.fillRect(-3, 10, 6, 22);
+          targetCtx.fillStyle = "#ffffff"; targetCtx.fillRect(-1.2, 12, 2.4, 18);
+        } else if (weaponType === "railgun" || weaponType === "orbital_laser") {
+          targetCtx.fillStyle = "#0f172a";
+          targetCtx.fillRect(-5.8, -9, 11.6, 15);
+          targetCtx.fillStyle = metalGrad;
+          targetCtx.fillRect(-6.2, 6, 3.6, 35);
+          targetCtx.fillRect(2.6, 6, 3.6, 35);
+          targetCtx.fillStyle = g;
+          targetCtx.fillRect(-1.8, 8, 3.6, 31);
+          targetCtx.fillStyle = "#ffffff";
+          targetCtx.fillRect(-0.8, 10, 1.6, 27);
+        }
+
+        targetCtx.restore();
+      }
+
+      function drawHeadSkin(targetCtx, x, y, r, skin, timeSec, hueVal) {
+        targetCtx.save();
+        targetCtx.translate(x, y);
+
+        if (skin.mode === "comet") {
+          const c = `hsl(${hueVal}, 95%, 65%)`;
+          const grad = targetCtx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.1, 0, 0, r * 1.15);
+          grad.addColorStop(0, "#ffffff"); grad.addColorStop(0.45, c); grad.addColorStop(1, "rgba(56, 189, 248, 0)");
+          targetCtx.shadowBlur = r * 2; targetCtx.shadowColor = c;
+          targetCtx.beginPath(); targetCtx.arc(0, 0, r, 0, Math.PI * 2); targetCtx.fillStyle = grad; targetCtx.fill();
+        } else if (skin.mode === "solar") {
+          targetCtx.shadowBlur = r * 2.2; targetCtx.shadowColor = skin.glow;
+          targetCtx.save(); targetCtx.rotate(timeSec * 2.2);
+          for (let i = 0; i < 8; i++) {
+            targetCtx.rotate(Math.PI / 4);
+            targetCtx.beginPath(); targetCtx.moveTo(-r * 0.24, 0); targetCtx.lineTo(0, -r * 1.6); targetCtx.lineTo(r * 0.24, 0); targetCtx.closePath();
+            targetCtx.fillStyle = "rgba(251, 146, 60, 0.55)"; targetCtx.fill();
+          }
+          targetCtx.restore();
+          const grad = targetCtx.createRadialGradient(-r * 0.2, -r * 0.2, r * 0.1, 0, 0, r);
+          grad.addColorStop(0, "#ffffff"); grad.addColorStop(0.4, skin.core); grad.addColorStop(0.75, skin.mid); grad.addColorStop(1, skin.glow);
+          targetCtx.beginPath(); targetCtx.arc(0, 0, r, 0, Math.PI * 2); targetCtx.fillStyle = grad; targetCtx.fill();
+        } else if (skin.mode === "crystal") {
+          targetCtx.shadowBlur = r * 2; targetCtx.shadowColor = skin.mid;
+          targetCtx.save(); targetCtx.rotate(timeSec * 1.4);
+          targetCtx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const a = (i * Math.PI * 2) / 6;
+            if (i === 0) targetCtx.moveTo(Math.cos(a) * r * 1.12, Math.sin(a) * r * 1.12);
+            else targetCtx.lineTo(Math.cos(a) * r * 1.12, Math.sin(a) * r * 1.12);
+          }
+          targetCtx.closePath();
+          const grad = targetCtx.createLinearGradient(-r, -r, r, r);
+          grad.addColorStop(0, "#ffffff"); grad.addColorStop(0.45, skin.mid); grad.addColorStop(1, skin.glow);
+          targetCtx.fillStyle = grad; targetCtx.fill();
+          targetCtx.lineWidth = 1.2; targetCtx.strokeStyle = "#ecfdf5"; targetCtx.stroke();
+          targetCtx.restore();
+          for (let i = 0; i < 2; i++) {
+            const a = timeSec * 3.2 + i * Math.PI;
+            targetCtx.beginPath(); targetCtx.arc(Math.cos(a) * r * 1.48, Math.sin(a) * r * 1.48, r * 0.2, 0, Math.PI * 2);
+            targetCtx.fillStyle = "#a7f3d0"; targetCtx.fill();
+          }
+        } else if (skin.mode === "plasma") {
+          targetCtx.shadowBlur = r * 2.2; targetCtx.shadowColor = skin.mid;
+          for (let ring = 0; ring < 2; ring++) {
+            targetCtx.save(); targetCtx.rotate(timeSec * (ring === 0 ? 3.1 : -2.6) + ring * 1.1); targetCtx.scale(1, 0.45);
+            targetCtx.beginPath(); targetCtx.arc(0, 0, r * 1.55, 0, Math.PI * 2);
+            targetCtx.strokeStyle = ring === 0 ? "rgba(34, 211, 238, 0.85)" : "rgba(129, 140, 248, 0.85)";
+            targetCtx.lineWidth = 1.5; targetCtx.stroke(); targetCtx.restore();
+          }
+          const grad = targetCtx.createRadialGradient(0, 0, r * 0.1, 0, 0, r * 0.95);
+          grad.addColorStop(0, "#ffffff"); grad.addColorStop(0.55, skin.mid); grad.addColorStop(1, skin.glow);
+          targetCtx.beginPath(); targetCtx.arc(0, 0, r * 0.9, 0, Math.PI * 2); targetCtx.fillStyle = grad; targetCtx.fill();
+        } else if (skin.mode === "eclipse") {
+          targetCtx.shadowBlur = r * 2.3; targetCtx.shadowColor = skin.mid;
+          targetCtx.beginPath(); targetCtx.arc(0, 0, r * 1.08, 0, Math.PI * 2); targetCtx.fillStyle = skin.mid; targetCtx.fill();
+          targetCtx.beginPath(); targetCtx.arc(0, 0, r * 0.78, 0, Math.PI * 2); targetCtx.fillStyle = skin.core; targetCtx.fill();
+          for (let i = 0; i < 2; i++) {
+            const a = timeSec * 4 + i * Math.PI;
+            targetCtx.beginPath(); targetCtx.arc(Math.cos(a) * r * 1.45, Math.sin(a) * r * 1.45, r * 0.22, 0, Math.PI * 2);
+            targetCtx.fillStyle = "#fda4af"; targetCtx.fill();
+          }
+        } else if (skin.mode === "star") {
+          const h = (timeSec * 140) % 360;
+          targetCtx.shadowBlur = r * 2.4; targetCtx.shadowColor = `hsl(${h}, 95%, 65%)`;
+          targetCtx.save(); targetCtx.rotate(timeSec * 1.8); targetCtx.beginPath();
+          for (let i = 0; i < 8; i++) {
+            const rad = i % 2 === 0 ? r * 1.5 : r * 0.45;
+            const a = (i * Math.PI) / 4;
+            if (i === 0) targetCtx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+            else targetCtx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+          }
+          targetCtx.closePath();
+          const grad = targetCtx.createRadialGradient(0, 0, 1, 0, 0, r * 1.4);
+          grad.addColorStop(0, "#ffffff"); grad.addColorStop(0.45, `hsl(${h}, 95%, 72%)`); grad.addColorStop(1, `hsl(${(h + 90) % 360}, 95%, 60%)`);
+          targetCtx.fillStyle = grad; targetCtx.fill(); targetCtx.restore();
+          targetCtx.beginPath(); targetCtx.arc(0, 0, r * 0.45, 0, Math.PI * 2); targetCtx.fillStyle = "#ffffff"; targetCtx.fill();
+        } else if (skin.mode === "saturn") {
+          targetCtx.shadowBlur = r * 2.4; targetCtx.shadowColor = skin.mid;
+          const grad = targetCtx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.1, 0, 0, r * 0.95);
+          grad.addColorStop(0, "#ffffff"); grad.addColorStop(0.4, skin.core); grad.addColorStop(1, skin.glow);
+          targetCtx.beginPath(); targetCtx.arc(0, 0, r * 0.9, 0, Math.PI * 2); targetCtx.fillStyle = grad; targetCtx.fill();
+          targetCtx.save(); targetCtx.rotate(-0.42); targetCtx.scale(1, 0.34);
+          targetCtx.beginPath(); targetCtx.arc(0, 0, r * 1.85, 0, Math.PI * 2); targetCtx.strokeStyle = "rgba(125, 211, 252, 0.8)"; targetCtx.lineWidth = 2; targetCtx.stroke();
+          targetCtx.beginPath(); targetCtx.arc(0, 0, r * 1.48, 0, Math.PI * 2); targetCtx.strokeStyle = "rgba(253, 230, 138, 0.7)"; targetCtx.lineWidth = 1.3; targetCtx.stroke();
+          targetCtx.restore();
+          for (let i = 0; i < 3; i++) {
+            const a = timeSec * (2.6 + i * 0.5) + (i * Math.PI * 2) / 3;
+            const dist = r * (1.55 + i * 0.22);
+            targetCtx.beginPath(); targetCtx.arc(Math.cos(a) * dist, Math.sin(a) * dist * 0.55, r * 0.22, 0, Math.PI * 2);
+            targetCtx.fillStyle = i === 0 ? "#fde68a" : (i === 1 ? "#7dd3fc" : "#c4b5fd"); targetCtx.fill();
+          }
+        } else if (skin.mode === "atom") {
+          targetCtx.shadowBlur = r * 2.6; targetCtx.shadowColor = skin.mid;
+          for (let o = 0; o < 3; o++) {
+            targetCtx.save(); targetCtx.rotate((o * Math.PI) / 3 + timeSec * 0.4); targetCtx.scale(1, 0.42);
+            targetCtx.beginPath(); targetCtx.arc(0, 0, r * 1.85, 0, Math.PI * 2);
+            targetCtx.strokeStyle = o === 0 ? "rgba(34,211,238,0.65)" : (o === 1 ? "rgba(168,85,247,0.65)" : "rgba(255,255,255,0.45)");
+            targetCtx.lineWidth = 1.25; targetCtx.stroke();
+            const ea = timeSec * (4.5 + o * 0.7) + o * 2;
+            targetCtx.beginPath(); targetCtx.arc(Math.cos(ea) * r * 1.85, Math.sin(ea) * r * 1.85, r * 0.24, 0, Math.PI * 2);
+            targetCtx.fillStyle = "#ffffff"; targetCtx.fill(); targetCtx.restore();
+          }
+          const grad = targetCtx.createRadialGradient(0, 0, 1, 0, 0, r * 0.85);
+          grad.addColorStop(0, "#ffffff"); grad.addColorStop(0.55, skin.mid); grad.addColorStop(1, skin.glow);
+          targetCtx.beginPath(); targetCtx.arc(0, 0, r * 0.82, 0, Math.PI * 2); targetCtx.fillStyle = grad; targetCtx.fill();
+        } else if (skin.mode === "royal") {
+          targetCtx.shadowBlur = r * 2.8; targetCtx.shadowColor = skin.mid;
+          const grad = targetCtx.createRadialGradient(-r * 0.2, -r * 0.2, r * 0.1, 0, 0, r);
+          grad.addColorStop(0, "#ffffff"); grad.addColorStop(0.45, skin.core); grad.addColorStop(0.8, skin.mid); grad.addColorStop(1, skin.glow);
+          targetCtx.beginPath(); targetCtx.arc(0, 0, r * 0.92, 0, Math.PI * 2); targetCtx.fillStyle = grad; targetCtx.fill();
+          targetCtx.beginPath(); targetCtx.arc(0, 0, r * 1.45, 0, Math.PI * 2); targetCtx.strokeStyle = "rgba(253, 224, 71, 0.4)"; targetCtx.lineWidth = 1.2; targetCtx.stroke();
+          for (let i = 0; i < 4; i++) {
+            const a = timeSec * 2.8 + (i * Math.PI) / 2;
+            targetCtx.save(); targetCtx.translate(Math.cos(a) * r * 1.65, Math.sin(a) * r * 1.65); targetCtx.rotate(a + Math.PI / 4);
+            targetCtx.fillStyle = i % 2 === 0 ? "#fde047" : "#e879f9";
+            const s = r * 0.28; targetCtx.fillRect(-s, -s, s * 2, s * 2); targetCtx.restore();
+          }
+        } else if (skin.mode === "chrono") {
+          const h = (timeSec * 110) % 360;
+          targetCtx.shadowBlur = r * 2.8; targetCtx.shadowColor = `hsl(${h}, 95%, 65%)`;
+          for (let rIdx = 0; rIdx < 2; rIdx++) {
+            targetCtx.save(); targetCtx.rotate(timeSec * (rIdx === 0 ? 1.8 : -2.2));
+            targetCtx.beginPath(); targetCtx.setLineDash([r * 0.5, r * 0.35]);
+            targetCtx.arc(0, 0, r * (1.35 + rIdx * 0.38), 0, Math.PI * 2);
+            targetCtx.strokeStyle = `hsla(${(h + rIdx * 120) % 360}, 95%, 70%, 0.75)`; targetCtx.lineWidth = 1.4; targetCtx.stroke(); targetCtx.restore();
+          }
+          for (let i = 0; i < 5; i++) {
+            const a = timeSec * 3.1 + (i * Math.PI * 2) / 5;
+            targetCtx.beginPath(); targetCtx.arc(Math.cos(a) * r * 1.85, Math.sin(a) * r * 1.85, r * 0.24, 0, Math.PI * 2);
+            targetCtx.fillStyle = `hsl(${(h + i * 72) % 360}, 95%, 70%)`; targetCtx.fill();
+          }
+          const grad = targetCtx.createRadialGradient(0, 0, 1, 0, 0, r * 0.9);
+          grad.addColorStop(0, "#ffffff"); grad.addColorStop(0.55, `hsl(${h}, 95%, 75%)`); grad.addColorStop(1, `hsl(${(h + 60) % 360}, 95%, 55%)`);
+          targetCtx.beginPath(); targetCtx.arc(0, 0, r * 0.85, 0, Math.PI * 2); targetCtx.fillStyle = grad; targetCtx.fill();
+        }
+
+        targetCtx.restore();
+      }
+
+      function drawStickmanClothes(targetCtx, skin, timeSec, punch, swingSide, legSwing) {
+        const hat = CLOTHES_CATALOG.find(c => c.id === state.equippedHat);
+        const cape = CLOTHES_CATALOG.find(c => c.id === state.equippedCape);
+        const jacket = CLOTHES_CATALOG.find(c => c.id === state.equippedJacket);
+        const pants = CLOTHES_CATALOG.find(c => c.id === state.equippedPants);
+
+        if (cape) {
+          const cCol = cape.rainbow ? `hsl(${(timeSec * 120) % 360}, 85%, 55%)` : cape.color;
+          const flutter = Math.sin(timeSec * 4.5) * 2.5 - swingSide * punch * 4;
+          targetCtx.save();
+          targetCtx.beginPath();
+          targetCtx.moveTo(-4, -9);
+          targetCtx.lineTo(4, -9);
+          targetCtx.lineTo(9 + flutter, 13);
+          targetCtx.lineTo(-9 + flutter, 13);
+          targetCtx.closePath();
+          targetCtx.fillStyle = cCol;
+          targetCtx.fill();
+          targetCtx.strokeStyle = cape.accent;
+          targetCtx.lineWidth = 1;
+          targetCtx.stroke();
+          targetCtx.restore();
+        }
+
+        if (pants) {
+          targetCtx.save();
+          targetCtx.strokeStyle = pants.color;
+          targetCtx.lineWidth = 4.6;
+          targetCtx.lineCap = "round";
+          targetCtx.beginPath();
+          targetCtx.moveTo(0, 6);
+          targetCtx.lineTo(-6 - punch * 2, 14 + legSwing);
+          targetCtx.lineTo(-7.5 - punch * 2, 20 + legSwing);
+          targetCtx.moveTo(0, 6);
+          targetCtx.lineTo(6 + punch * 2, 13 - legSwing);
+          targetCtx.lineTo(7.5 + punch * 2, 19 - legSwing);
+          targetCtx.stroke();
+          targetCtx.strokeStyle = pants.accent;
+          targetCtx.lineWidth = 1.2;
+          targetCtx.stroke();
+          targetCtx.restore();
+        }
+
+        if (jacket) {
+          targetCtx.save();
+          targetCtx.beginPath();
+          targetCtx.moveTo(-5.2, -10);
+          targetCtx.lineTo(5.2, -10);
+          targetCtx.lineTo(4.4, 7);
+          targetCtx.lineTo(-4.4, 7);
+          targetCtx.closePath();
+          targetCtx.fillStyle = jacket.color;
+          targetCtx.fill();
+          targetCtx.strokeStyle = jacket.accent;
+          targetCtx.lineWidth = 1.3;
+          targetCtx.stroke();
+          targetCtx.fillStyle = jacket.accent;
+          targetCtx.fillRect(-0.8, -9, 1.6, 15);
+          targetCtx.restore();
+        }
+
+        return hat;
+      }
+
+      function drawStickmanHat(targetCtx, hx, hy, r, hat, timeSec) {
+        if (!hat) return;
+        targetCtx.save();
+        targetCtx.translate(hx, hy);
+        if (hat.id === "cap") {
+          targetCtx.fillStyle = hat.color;
+          targetCtx.beginPath();
+          targetCtx.arc(0, -r * 0.35, r * 1.05, Math.PI, 0);
+          targetCtx.fill();
+          targetCtx.fillStyle = hat.accent;
+          targetCtx.fillRect(-r * 0.2, -r * 0.45, r * 1.45, 2.4);
+        } else if (hat.id === "ninja_band") {
+          targetCtx.fillStyle = hat.color;
+          targetCtx.fillRect(-r * 1.05, -r * 0.55, r * 2.1, 3.2);
+          targetCtx.beginPath();
+          targetCtx.moveTo(-r, -r * 0.4);
+          targetCtx.lineTo(-r * 1.8, -r * 0.1 + Math.sin(timeSec * 6) * 2);
+          targetCtx.lineTo(-r * 1.5, r * 0.2 + Math.sin(timeSec * 6) * 2);
+          targetCtx.closePath();
+          targetCtx.fill();
+        } else if (hat.id === "tophat") {
+          targetCtx.fillStyle = hat.color;
+          targetCtx.fillRect(-r * 1.3, -r * 0.85, r * 2.6, 2.6);
+          targetCtx.fillRect(-r * 0.8, -r * 2.0, r * 1.6, r * 1.2);
+          targetCtx.fillStyle = hat.accent;
+          targetCtx.fillRect(-r * 0.8, -r * 1.05, r * 1.6, 2);
+        } else if (hat.id === "star_crown") {
+          targetCtx.fillStyle = hat.color;
+          targetCtx.beginPath();
+          targetCtx.moveTo(-r * 0.9, -r * 0.7);
+          targetCtx.lineTo(-r * 0.9, -r * 1.5);
+          targetCtx.lineTo(-r * 0.35, -r * 1.05);
+          targetCtx.lineTo(0, -r * 1.7);
+          targetCtx.lineTo(r * 0.35, -r * 1.05);
+          targetCtx.lineTo(r * 0.9, -r * 1.5);
+          targetCtx.lineTo(r * 0.9, -r * 0.7);
+          targetCtx.closePath();
+          targetCtx.fill();
+          targetCtx.fillStyle = hat.accent;
+          targetCtx.beginPath();
+          targetCtx.arc(0, -r * 1.05, 2, 0, Math.PI * 2);
+          targetCtx.fill();
+        }
+        targetCtx.restore();
+      }
+
+      function drawStickmanHero(targetCtx, x, y, skin, weaponTier, weaponSkin, swingProgress, swingSide, timeSec, hueVal) {
+        const bodyColor = hero.hurtFlash > 0.3 ? "#fb7185" : (skin.mode === "comet" ? `hsl(${hueVal}, 90%, 72%)` : (skin.mode === "star" || skin.mode === "chrono" ? `hsl(${(timeSec * 140) % 360}, 90%, 74%)` : skin.mid));
+        const punch = swingProgress < 1 ? Math.sin(swingProgress * Math.PI) : 0;
+        const swingAngle = swingProgress < 1 ? (-1.05 + swingProgress * 2.55) * swingSide : 0;
+        const twoHanded = ["axe", "hammer", "scythe", "trident", "glaive", "chainsaw", "lance", "infinity", "death_sword", "sun_blade", "void_ripper", "pulse_blade", "gauss_cannon", "titan_glaive", "meteor_hammer", "ion_blaster", "chrono_scythe", "void_cannon", "star_katana", "nova_lance", "genesis_blade", "shotgun", "rifle", "sniper", "minigun", "rpg", "plasma_gun", "railgun", "antimatter", "annihilator", "orbital_laser"].includes(weaponTier.type);
+
+        // Realistic falling & landing crouch-recovery kinematics
+        const fallRatio = hero.isAirborne ? Math.min(1, hero.vy / 420) : 0;
+        let crouchAmt = 0;
+        if (hero.landTimer > 0) {
+          const p = hero.landTimer / hero.landDuration;
+          if (p < 0.35) {
+            crouchAmt = Math.sin((p / 0.35) * (Math.PI / 2));
+          } else {
+            const up = (p - 0.35) / 0.65;
+            crouchAmt = 1 - (up * up * (3 - 2 * up));
+          }
+        }
+
+        const hipDrop = crouchAmt * 11.5;
+        const torsoTilt = (punch > 0 ? swingSide * punch * 0.14 : 0) + fallRatio * (-0.24 * swingSide) + crouchAmt * (0.48 * swingSide);
+
+        targetCtx.save();
+        targetCtx.translate(x, y + hipDrop);
+        if (torsoTilt !== 0) targetCtx.rotate(torsoTilt);
+
+        const legSwing = hero.isAirborne ? Math.sin(timeSec * 14) * 3.2 : Math.sin(timeSec * 4) * 1.5;
+        const equippedHat = drawStickmanClothes(targetCtx, skin, timeSec, punch, swingSide, legSwing);
+
+        targetCtx.strokeStyle = bodyColor;
+        targetCtx.lineCap = "round";
+        targetCtx.lineJoin = "round";
+        targetCtx.lineWidth = 2.6;
+        targetCtx.shadowBlur = 10;
+        targetCtx.shadowColor = skin.glow;
+
+        // Spine
+        targetCtx.beginPath();
+        targetCtx.moveTo(0, -10);
+        targetCtx.lineTo(0, 6);
+        targetCtx.stroke();
+
+        // Legs: tuck/kick in freefall, bend knees deeply on landing & push back up
+        const footY = 20.5 - hipDrop;
+        const kneeX = crouchAmt * 5.5 + fallRatio * 2.5;
+        const kneeY = 13.5 - hipDrop * 0.55 - fallRatio * 3;
+        targetCtx.beginPath();
+        targetCtx.moveTo(0, 6);
+        targetCtx.lineTo(-6 - punch * 2 - kneeX, kneeY + (hero.isAirborne ? legSwing : legSwing * (1 - crouchAmt)));
+        targetCtx.lineTo(-8 - punch * 2 - crouchAmt * 2, footY + (hero.isAirborne ? legSwing * 1.2 - 3 : legSwing * (1 - crouchAmt)));
+        targetCtx.moveTo(0, 6);
+        targetCtx.lineTo(6 + punch * 2 + kneeX, kneeY - (hero.isAirborne ? legSwing : legSwing * (1 - crouchAmt)));
+        targetCtx.lineTo(8 + punch * 2 + crouchAmt * 2, footY - (hero.isAirborne ? legSwing * 1.2 + 3 : legSwing * (1 - crouchAmt)));
+        targetCtx.stroke();
+
+        if (weaponTier.type === "fists") {
+          for (const side of [-1, 1]) {
+            const active = side === swingSide;
+            const thrust = active ? punch * 14 : 0;
+            const handX = activeBoss ? (side * 6 + (active ? thrust : 0)) : (side * 12 - (active ? side * punch * 4 : 0));
+            const handY = activeBoss ? (-4 - (active ? punch * 2 : 0)) : (-2 + thrust);
+
+            targetCtx.beginPath();
+            targetCtx.moveTo(0, -7);
+            targetCtx.lineTo(side * 7.5, -3.5 + thrust * 0.4);
+            targetCtx.lineTo(handX, handY);
+            targetCtx.stroke();
+
+            targetCtx.beginPath();
+            targetCtx.arc(handX, handY, 4.2, 0, Math.PI * 2);
+            targetCtx.fillStyle = weaponSkin.rainbow ? `hsl(${(timeSec * 140) % 360}, 95%, 74%)` : weaponSkin.primary;
+            targetCtx.fill();
+            targetCtx.lineWidth = 1.4;
+            targetCtx.strokeStyle = weaponSkin.secondary;
+            targetCtx.stroke();
+            targetCtx.lineWidth = 2.6;
+            targetCtx.strokeStyle = bodyColor;
+          }
+        } else if (weaponTier.type === "dual") {
+          for (const side of [-1, 1]) {
+            const active = side === swingSide;
+            const localSwing = swingProgress < 1 ? (-0.9 + swingProgress * 2.2) * side : side * 0.25;
+            const handX = side * 11;
+            const handY = -2 + (active ? punch * 6 : punch * 2);
+
+            targetCtx.beginPath();
+            targetCtx.moveTo(0, -7);
+            targetCtx.lineTo(side * 7, -4);
+            targetCtx.lineTo(handX, handY);
+            targetCtx.stroke();
+
+            targetCtx.save();
+            targetCtx.translate(handX, handY);
+            targetCtx.rotate(localSwing);
+            drawDetailedWeapon(targetCtx, "dual", weaponSkin, timeSec, 0.88);
+            targetCtx.restore();
+          }
+        } else {
+          const handX = swingSide * 10.5;
+          const recoil = weaponTier.isGun ? -punch * 6 : punch * 5;
+          const handY = -2.5 + recoil;
+          const holdAngle = activeBoss
+            ? (weaponTier.isGun ? -Math.PI / 2 : -Math.PI / 2 + (swingProgress < 1 ? (-0.85 + swingProgress * 1.9) : 0.1))
+            : (weaponTier.isGun ? -swingSide * 0.1 : swingAngle + swingSide * 0.38);
+
+          if (crouchAmt > 0.2 && !hero.isAirborne) {
+            // Brace free hand toward the line while getting back up
+            targetCtx.beginPath();
+            targetCtx.moveTo(0, -7);
+            targetCtx.lineTo(-swingSide * 8, 2);
+            targetCtx.lineTo(-swingSide * 11, 18 - hipDrop);
+            targetCtx.stroke();
+          } else if (hero.isAirborne) {
+            // Arms flail upward for balance during freefall
+            const flail = Math.sin(timeSec * 16) * 4;
+            targetCtx.beginPath();
+            targetCtx.moveTo(0, -7);
+            targetCtx.lineTo(-swingSide * 9, -12 + flail);
+            targetCtx.lineTo(-swingSide * 14, -17 - flail);
+            targetCtx.stroke();
+          } else if (twoHanded) {
+            const gripX = handX - Math.sin(holdAngle) * 5;
+            const gripY = handY + Math.cos(holdAngle) * 5;
+            targetCtx.beginPath();
+            targetCtx.moveTo(0, -7);
+            targetCtx.lineTo(-swingSide * 5, -2);
+            targetCtx.lineTo(gripX, gripY);
+            targetCtx.stroke();
+          } else {
+            targetCtx.beginPath();
+            targetCtx.moveTo(0, -7);
+            targetCtx.lineTo(-swingSide * 8, -2);
+            targetCtx.lineTo(-swingSide * 11, 4);
+            targetCtx.stroke();
+          }
+
+          targetCtx.beginPath();
+          targetCtx.moveTo(0, -7);
+          targetCtx.lineTo(swingSide * 6.5, -5.5 + recoil * 0.4);
+          targetCtx.lineTo(handX, handY);
+          targetCtx.stroke();
+
+          targetCtx.save();
+          targetCtx.translate(handX, handY);
+          targetCtx.rotate(holdAngle);
+          drawDetailedWeapon(targetCtx, weaponTier.type, weaponSkin, timeSec, 0.94);
+          if (weaponTier.isGun && punch > 0.25) {
+            targetCtx.beginPath();
+            targetCtx.arc(0, 32, 6 * punch, 0, Math.PI * 2);
+            targetCtx.fillStyle = "rgba(253, 224, 71, 0.85)";
+            targetCtx.fill();
+          }
+          targetCtx.restore();
+        }
+
+        targetCtx.restore();
+        const hx = x + Math.sin(torsoTilt) * 18;
+        const hy = y + hipDrop - Math.cos(torsoTilt) * 18;
+        drawHeadSkin(targetCtx, hx, hy, hero.headRadius, skin, timeSec, hueVal);
+        drawStickmanHat(targetCtx, hx, hy, hero.headRadius, equippedHat, timeSec);
+      }
+
+      function drawBoss(targetCtx, boss, timeSec) {
+        if (!boss) return;
+        const shakeX = boss.hitFlash > 0 ? Math.sin(timeSec * 65) * 4 * boss.hitFlash : 0;
+        const sp = boss.slamProgress ?? 1;
+
+        // Slam kinematics: 0..0.48 raise both arms high overhead, 0.48..0.62 smash down, 0.62..1 recover
+        let raiseAmt = 0;
+        let smashAmt = 0;
+        if (sp < 1) {
+          if (sp < 0.45) {
+            raiseAmt = Math.sin((sp / 0.45) * (Math.PI / 2));
+          } else if (sp < 0.62) {
+            const k = (sp - 0.45) / 0.17;
+            raiseAmt = 1 - k;
+            smashAmt = k;
+          } else {
+            const r = (sp - 0.62) / 0.38;
+            smashAmt = 1 - r * r * (3 - 2 * r);
+          }
+        }
+
+        const breath = sp < 1 ? 0 : Math.sin(timeSec * 3.2) * 1.4;
+        const crouchY = smashAmt * 5 - raiseAmt * 3;
+        const bx = boss.x + shakeX - smashAmt * 10;
+        const by = boss.y - 26 + breath + crouchY;
+        const flashWhite = boss.hitFlash > 0.45;
+        const mainFill = flashWhite ? "#ffffff" : boss.body;
+
+        targetCtx.save();
+        targetCtx.translate(bx, by);
+        targetCtx.shadowBlur = 16;
+        targetCtx.shadowColor = boss.hitFlash > 0.2 ? "#ffffff" : boss.glow;
+
+        // Ground shockwave on Hulk slam impact
+        if (sp >= 0.52 && sp < 0.96) {
+          const wave = (sp - 0.52) / 0.44;
+          targetCtx.save();
+          targetCtx.beginPath();
+          targetCtx.ellipse(-16, 26 - crouchY, 14 + wave * 34, 5 + wave * 6, 0, 0, Math.PI * 2);
+          targetCtx.strokeStyle = hexToRgba(boss.glow, (1 - wave) * 0.85);
+          targetCtx.lineWidth = 2.6 * (1 - wave);
+          targetCtx.stroke();
+          targetCtx.restore();
+        }
+
+        // Legs (planted firmly on the line)
+        const legBottom = 26 - crouchY;
+        targetCtx.strokeStyle = boss.glow;
+        targetCtx.fillStyle = mainFill;
+        targetCtx.lineWidth = 2;
+        for (const lx of [-8, 8]) {
+          targetCtx.beginPath();
+          targetCtx.moveTo(lx * 0.7, 6);
+          targetCtx.lineTo(lx * 1.25, 16 - crouchY * 0.4);
+          targetCtx.lineTo(lx * 1.15, legBottom);
+          targetCtx.lineTo(lx * 0.45, legBottom);
+          targetCtx.lineTo(lx * 0.35, 16 - crouchY * 0.4);
+          targetCtx.lineTo(0, 8);
+          targetCtx.closePath();
+          targetCtx.fill();
+          targetCtx.stroke();
+        }
+
+        // Back arm (far side)
+        const armAngle = -0.35 - raiseAmt * 2.15 + smashAmt * 1.35;
+        const drawBossArm = (sx, sy, isFront) => {
+          targetCtx.save();
+          targetCtx.translate(sx, sy);
+          targetCtx.rotate(armAngle);
+          // Upper arm & forearm
+          targetCtx.fillStyle = mainFill;
+          targetCtx.strokeStyle = boss.glow;
+          targetCtx.lineWidth = 2;
+          targetCtx.beginPath();
+          targetCtx.roundRect(-4.5, 0, 9, 20, 4);
+          targetCtx.fill();
+          targetCtx.stroke();
+          // Huge Hulk Fist
+          targetCtx.fillStyle = isFront ? boss.glow : mainFill;
+          targetCtx.beginPath();
+          targetCtx.roundRect(-6.5, 18, 13, 12, 4);
+          targetCtx.fill();
+          targetCtx.stroke();
+          targetCtx.restore();
+        };
+
+        // Far arm behind torso
+        drawBossArm(-13, -10, false);
+
+        // Muscular / Armored Torso
+        const torsoGrad = targetCtx.createLinearGradient(0, -16, 0, 10);
+        torsoGrad.addColorStop(0, flashWhite ? "#ffffff" : boss.glow);
+        torsoGrad.addColorStop(0.35, mainFill);
+        torsoGrad.addColorStop(1, "#090d16");
+
+        targetCtx.beginPath();
+        targetCtx.moveTo(-16, -14);
+        targetCtx.lineTo(16, -14);
+        targetCtx.lineTo(11, 8);
+        targetCtx.lineTo(-11, 8);
+        targetCtx.closePath();
+        targetCtx.fillStyle = torsoGrad;
+        targetCtx.fill();
+        targetCtx.strokeStyle = boss.glow;
+        targetCtx.lineWidth = 2;
+        targetCtx.stroke();
+
+        // Glowing chest core
+        targetCtx.fillStyle = boss.eye;
+        targetCtx.beginPath();
+        targetCtx.moveTo(0, -10);
+        targetCtx.lineTo(4.5, -4);
+        targetCtx.lineTo(0, 2);
+        targetCtx.lineTo(-4.5, -4);
+        targetCtx.closePath();
+        targetCtx.fill();
+
+        // Head & Archetype details
+        targetCtx.save();
+        targetCtx.translate(-1, -21);
+        targetCtx.fillStyle = mainFill;
+        targetCtx.strokeStyle = boss.glow;
+        targetCtx.lineWidth = 1.8;
+        targetCtx.beginPath();
+        targetCtx.roundRect(-8, -8, 16, 15, 5);
+        targetCtx.fill();
+        targetCtx.stroke();
+
+        if (boss.kind === "demon") {
+          targetCtx.fillStyle = boss.glow;
+          targetCtx.beginPath();
+          targetCtx.moveTo(-6, -7); targetCtx.lineTo(-12, -16); targetCtx.lineTo(-2, -8);
+          targetCtx.moveTo(6, -7); targetCtx.lineTo(12, -16); targetCtx.lineTo(2, -8);
+          targetCtx.fill();
+        } else if (boss.kind === "reaper") {
+          targetCtx.fillStyle = boss.glow;
+          targetCtx.beginPath();
+          targetCtx.moveTo(-9, -4); targetCtx.lineTo(0, -15); targetCtx.lineTo(9, -4);
+          targetCtx.closePath();
+          targetCtx.fill();
+        }
+
+        // Glowing eyes facing left toward the Stickman
+        targetCtx.fillStyle = boss.eye;
+        targetCtx.fillRect(-6, -3, 3.5, 2.5);
+        targetCtx.fillRect(0, -3, 3.5, 2.5);
+        targetCtx.restore();
+
+        // Front arm (near side)
+        drawBossArm(12, -10, true);
+
+        // HP bar & name above boss
+        const barW = 62;
+        const pct = Math.max(0, Math.min(1, boss.hp / boss.maxHp));
+        targetCtx.shadowBlur = 0;
+        targetCtx.fillStyle = "rgba(9, 13, 22, 0.9)";
+        targetCtx.fillRect(-barW / 2, -41, barW, 6);
+        targetCtx.fillStyle = boss.glow;
+        targetCtx.fillRect(-barW / 2, -41, barW * pct, 6);
+        targetCtx.strokeStyle = "rgba(255,255,255,0.24)";
+        targetCtx.lineWidth = 1;
+        targetCtx.strokeRect(-barW / 2, -41, barW, 6);
+
+        targetCtx.font = "700 10px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+        targetCtx.textAlign = "center";
+        targetCtx.fillStyle = "#f8fafc";
+        targetCtx.fillText(`${boss.name} • ${formatNum(boss.hp)}`, 0, -46);
+
+        targetCtx.restore();
+      }
+
+      function render() {
+        ctx.clearRect(0, 0, W, H);
+        const nowSec = animClock;
+
+        if (wallGlowLeft > 0.02) {
+          const gradL = ctx.createLinearGradient(0, 0, 26, 0);
+          gradL.addColorStop(0, hexToRgba(wallColor, wallGlowLeft * 0.55));
+          gradL.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = gradL;
+          ctx.fillRect(0, 0, 26, H);
+        }
+        if (wallGlowRight > 0.02) {
+          const gradR = ctx.createLinearGradient(W, 0, W - 26, 0);
+          gradR.addColorStop(0, hexToRgba(wallColor, wallGlowRight * 0.55));
+          gradR.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = gradR;
+          ctx.fillRect(W - 26, 0, 26, H);
+        }
+
+        ctx.save();
+        ctx.translate(0, -cameraY);
+
+        const effect = getEquippedEffect();
+        const isWhipMode = effect.breakMode === "whip" || effect.breakMode === "shard";
+
+        for (let i = 0; i < lines.length; i++) {
+          const l = lines[i];
+          const screenY = l.y - cameraY;
+          if (screenY < -160 || screenY > H + 120) continue;
+
+          if (!l.broken) {
+            ctx.beginPath();
+            ctx.moveTo(2, l.y);
+            ctx.lineTo(W - 2, l.y);
+            ctx.strokeStyle = `hsla(${198 + l.hueOffset}, 88%, 58%, 0.72)`;
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+          } else if (isWhipMode) {
+            const tNorm = Math.min(1, l.age / 1.6);
+            const easeOut = 1 - Math.pow(1 - tNorm, 3);
+            const alpha = Math.pow(Math.max(0, 1 - tNorm), 1.35);
+            const whipGap = W * 0.46 * easeOut;
+            const wave = Math.sin(l.age * 11 - l.hueOffset * 0.12) * Math.exp(-l.age * 3.2) * 7;
+            const leftEndX = Math.max(4, l.cutX - whipGap);
+            const rightStartX = Math.min(W - 4, l.cutX + whipGap);
+            const tipY = l.y + l.droop + wave;
+
+            ctx.save();
+            ctx.lineCap = "round";
+            ctx.lineWidth = 2.2 * (0.65 + 0.35 * (1 - tNorm));
+            ctx.shadowBlur = 8 * alpha;
+            ctx.shadowColor = effect.color;
+            ctx.strokeStyle = hexToRgba(effect.color, alpha);
+
+            ctx.beginPath();
+            ctx.moveTo(2, l.y);
+            ctx.bezierCurveTo(
+              leftEndX * 0.35, l.y + l.droop * 0.12,
+              leftEndX * 0.72, l.y + l.droop * 0.65 - wave * 0.4,
+              leftEndX, tipY
+            );
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(W - 2, l.y);
+            ctx.bezierCurveTo(
+              W - (W - rightStartX) * 0.35, l.y + l.droop * 0.12,
+              W - (W - rightStartX) * 0.72, l.y + l.droop * 0.65 + wave * 0.4,
+              rightStartX, tipY
+            );
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        for (let i = 0; i < pixelFragments.length; i++) {
+          const pf = pixelFragments[i];
+          const alpha = 1 - pf.life / pf.maxLife;
+          ctx.fillStyle = hexToRgba(pf.color, alpha);
+          if (pf.kind === "pixel") {
+            ctx.fillRect(pf.x - pf.size * 0.5, pf.y - pf.size * 0.5, pf.size, pf.size);
+          } else if (pf.kind === "dash") {
+            ctx.fillRect(pf.x - pf.size * 0.5, pf.y - 1, pf.size, 2.2);
+          } else {
+            ctx.beginPath();
+            ctx.arc(pf.x, pf.y, pf.size * 0.65, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          const alpha = 1 - p.life / p.maxLife;
+          ctx.fillStyle = hexToRgba(p.color, alpha);
+          if (p.isShard) {
+            ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size * 1.4);
+          } else {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        for (let i = 0; i < gunShots.length; i++) {
+          const gs = gunShots[i];
+          const alpha = 1 - gs.life / gs.maxLife;
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(gs.x1, gs.y1);
+          ctx.lineTo(gs.x2, gs.y2);
+          ctx.strokeStyle = hexToRgba(gs.color, alpha);
+          ctx.lineWidth = gs.width * alpha;
+          ctx.shadowBlur = 12;
+          ctx.shadowColor = gs.color;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (activeBoss) {
+          drawBoss(ctx, activeBoss, nowSec);
+        }
+
+        if (hero.slashArcAge < 1 && !getCurrentWeaponTier().isGun) {
+          const alpha = 1 - hero.slashArcAge;
+          const wSkin = getEquippedWeaponSkin();
+          const arcColor = wSkin.rainbow ? `hsl(${(nowSec * 140) % 360}, 95%, 70%)` : wSkin.primary;
+          ctx.save();
+          ctx.beginPath();
+          if (activeBoss) {
+            ctx.arc(hero.x + 12, hero.y - 2, 26, -0.42 * Math.PI, 0.42 * Math.PI);
+          } else {
+            ctx.arc(hero.x, hero.y + 8, 28, 0.12 * Math.PI, 0.88 * Math.PI);
+          }
+          ctx.strokeStyle = hexToRgba(arcColor, alpha * 0.85);
+          ctx.lineWidth = 3.5 * alpha;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        const equippedPet = PETS_CATALOG.find(p => p.id === state.equippedPet);
+        if (equippedPet) {
+          const px = hero.x - 30 + Math.cos(nowSec * 2.6) * 4;
+          const py = hero.y - 24 + Math.sin(nowSec * 3.8) * 5;
+          const pCol = equippedPet.rainbow ? `hsl(${(nowSec * 140) % 360}, 95%, 72%)` : equippedPet.color;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.shadowBlur = 12;
+          ctx.shadowColor = equippedPet.glow;
+          if (equippedPet.kind === "drone") {
+            ctx.fillStyle = "#0f172a";
+            ctx.strokeStyle = pCol;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.roundRect(-8, -5, 16, 10, 4);
+            ctx.fill(); ctx.stroke();
+            ctx.fillStyle = pCol;
+            ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillRect(-11, -7, 5, 2); ctx.fillRect(6, -7, 5, 2);
+          } else {
+            ctx.fillStyle = pCol;
+            ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(-6, -3); ctx.lineTo(-9, -10); ctx.lineTo(-2, -6);
+            ctx.moveTo(6, -3); ctx.lineTo(9, -10); ctx.lineTo(2, -6);
+            ctx.fill();
+            ctx.fillStyle = "#090d16";
+            ctx.fillRect(-3.5, -1, 2, 2); ctx.fillRect(1.5, -1, 2, 2);
+          }
+          ctx.restore();
+        }
+
+        const hoverY = hero.y + Math.sin(nowSec * 3.5) * 1.5;
+        drawStickmanHero(
+          ctx,
+          hero.x,
+          hoverY,
+          getEquippedSkin(),
+          getCurrentWeaponTier(),
+          getEquippedWeaponSkin(),
+          hero.swingProgress,
+          hero.swingSide,
+          nowSec,
+          hero.hue
+        );
+
+        ctx.font = "bold 12px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+        ctx.textAlign = "center";
+        for (let i = 0; i < floatingTexts.length; i++) {
+          const ft = floatingTexts[i];
+          const alpha = 1 - ft.life / ft.maxLife;
+          ctx.fillStyle = ft.color ? hexToRgba(ft.color, alpha) : `rgba(253, 224, 71, ${alpha})`;
+          ctx.fillText(ft.text, ft.x, ft.y);
+        }
+
+        ctx.restore();
+      }
+
+      function hexToRgba(hex, alpha) {
+        if (!hex || !hex.startsWith("#")) return `rgba(56, 189, 248, ${alpha})`;
+        const clean = hex.slice(1);
+        const num = parseInt(clean, 16);
+        const r = (num >> 16) & 255;
+        const g = (num >> 8) & 255;
+        const b = num & 255;
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      }
+
+      function loop(now) {
+        const dt = Math.min(0.033, (now - lastTime) / 1000);
+        lastTime = now;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      // --- HUD & Upgrades ---
+      const coinPill = document.getElementById("coinPill");
+      const coinDisplay = document.getElementById("coinDisplay");
+      const slicePowerBadge = document.getElementById("slicePowerBadge");
+      const linesStats = document.getElementById("linesStats");
+      const cooldownFill = document.getElementById("cooldownFill");
+      const cooldownText = document.getElementById("cooldownText");
+      const hpFill = document.getElementById("hpFill");
+      const hpText = document.getElementById("hpText");
+      const upgLinesBtn = document.getElementById("upgLinesBtn");
+      const upgLinesVal = document.getElementById("upgLinesVal");
+      const upgLinesCost = document.getElementById("upgLinesCost");
+      const upgCoinsBtn = document.getElementById("upgCoinsBtn");
+      const upgCoinsVal = document.getElementById("upgCoinsVal");
+      const upgCoinsCost = document.getElementById("upgCoinsCost");
+      const soundBtn = document.getElementById("soundBtn");
+      const slowmoBtn = document.getElementById("slowmoBtn");
+      const adminBtn = document.getElementById("adminBtn");
+
+      function updateCooldownHud() {
+        if (hero.cooldownLeft <= 0) {
+          cooldownFill.style.width = "100%";
+          cooldownFill.style.background = "#10b981";
+          cooldownText.textContent = "Готов";
+          cooldownText.style.color = "#10b981";
+        } else {
+          const pct = Math.max(0, 1 - hero.cooldownLeft / getStrikeCooldown()) * 100;
+          cooldownFill.style.width = `${pct}%`;
+          cooldownFill.style.background = "#38bdf8";
+          cooldownText.textContent = `${hero.cooldownLeft.toFixed(1)}с`;
+          cooldownText.style.color = "#7dd3fc";
+        }
+      }
+
+      function updateHud() {
+        const prevMax = hero.maxHp;
+        hero.maxHp = 100 + getEquippedBonuses().hpBonus;
+        if (hero.maxHp > prevMax) hero.hp += (hero.maxHp - prevMax);
+        hero.hp = Math.min(hero.hp, hero.maxHp);
+        coinDisplay.textContent = formatNum(state.coins);
+        const power = getSlicePower();
+        const weapon = getCurrentWeaponTier();
+        slicePowerBadge.textContent = formatNum(power);
+        linesStats.textContent = `${weapon.name} • Сломано: ${formatNum(state.totalBroken)}`;
+
+        const linesCost = getLinesUpgradeCost();
+        upgLinesVal.textContent = `${formatNum(power)} → ${formatNum(power + 1)}`;
+        upgLinesCost.textContent = formatNum(linesCost);
+        upgLinesBtn.disabled = state.coins < linesCost;
+        upgLinesBtn.classList.toggle("affordable", state.coins >= linesCost);
+
+        const cpl = getCoinsPerLine();
+        const coinsCost = getCoinsUpgradeCost();
+        upgCoinsVal.textContent = `+${cpl} → +${cpl + 2}`;
+        upgCoinsCost.textContent = formatNum(coinsCost);
+        upgCoinsBtn.disabled = state.coins < coinsCost;
+        upgCoinsBtn.classList.toggle("affordable", state.coins >= coinsCost);
+
+        soundBtn.innerHTML = state.soundOn ? ICONS.soundOn : ICONS.soundOff;
+        slowmoBtn.classList.toggle("active", state.slowMo);
+        adminBtn.classList.toggle("visible", isAdmin());
+        const hpPct = Math.max(0, Math.min(100, (hero.hp / hero.maxHp) * 100));
+        hpFill.style.width = `${hpPct}%`;
+        hpFill.style.background = hpPct > 40 ? "#10b981" : "#f43f5e";
+        hpText.textContent = `${Math.ceil(hero.hp)} HP`;
+        hpText.style.color = hpPct > 40 ? "#6ee7b7" : "#fda4af";
+        updateCooldownHud();
+      }
+
+      upgLinesBtn.addEventListener("click", () => {
+        ensureAudio();
+        const cost = getLinesUpgradeCost();
+        if (state.coins < cost) return;
+        state.coins -= cost;
+        state.linesLevel += 1;
+        fillLinesAhead();
+        playUiSound("buy");
+        saveState();
+        updateHud();
+      });
+
+      upgCoinsBtn.addEventListener("click", () => {
+        ensureAudio();
+        const cost = getCoinsUpgradeCost();
+        if (state.coins < cost) return;
+        state.coins -= cost;
+        state.coinsLevel += 1;
+        playUiSound("buy");
+        saveState();
+        updateHud();
+      });
+
+      soundBtn.addEventListener("click", () => {
+        state.soundOn = !state.soundOn;
+        if (state.soundOn) ensureAudio();
+        saveState();
+        updateHud();
+      });
+
+      slowmoBtn.addEventListener("click", () => {
+        ensureAudio();
+        state.slowMo = !state.slowMo;
+        playUiSound("buy");
+        saveState();
+        updateHud();
+      });
+
+      let coinTaps = 0;
+      let coinTapTimer = null;
+      coinPill.addEventListener("click", () => {
+        if (isAdmin()) { openAdmin(); return; }
+        coinTaps++;
+        clearTimeout(coinTapTimer);
+        coinTapTimer = setTimeout(() => { coinTaps = 0; }, 1200);
+        if (coinTaps >= 5) {
+          coinTaps = 0;
+          showAdminAuthOverlay();
+        }
+      });
+
+      // --- Shop & Chests ---
+      const shopBtn = document.getElementById("shopBtn");
+      const shopModal = document.getElementById("shopModal");
+      const closeShopBtn = document.getElementById("closeShopBtn");
+      const tabEffects = document.getElementById("tabEffects");
+      const tabSkins = document.getElementById("tabSkins");
+      const tabWeapons = document.getElementById("tabWeapons");
+      const tabClothes = document.getElementById("tabClothes");
+      const tabPets = document.getElementById("tabPets");
+      const shopBody = document.getElementById("shopBody");
+
+      const rewardOverlay = document.getElementById("rewardOverlay");
+      const rewardBox = document.getElementById("rewardBox");
+
+      let activeTab = "effects";
+
+      function openShop() {
+        ensureAudio();
+        renderShop();
+        shopModal.classList.add("open");
+      }
+
+      function closeShop() {
+        shopModal.classList.remove("open");
+      }
+
+      shopBtn.addEventListener("click", openShop);
+      closeShopBtn.addEventListener("click", closeShop);
+      shopModal.addEventListener("click", (e) => {
+        if (e.target === shopModal) closeShop();
+      });
+
+      function setShopTab(tab) {
+        activeTab = tab;
+        tabEffects.classList.toggle("active", tab === "effects");
+        tabSkins.classList.toggle("active", tab === "skins");
+        tabWeapons.classList.toggle("active", tab === "weapons");
+        tabClothes.classList.toggle("active", tab === "clothes");
+        tabPets.classList.toggle("active", tab === "pets");
+        renderShop();
+      }
+
+      tabEffects.addEventListener("click", () => setShopTab("effects"));
+      tabSkins.addEventListener("click", () => setShopTab("skins"));
+      tabWeapons.addEventListener("click", () => setShopTab("weapons"));
+      tabClothes.addEventListener("click", () => setShopTab("clothes"));
+      tabPets.addEventListener("click", () => setShopTab("pets"));
+
+      function renderItemPreview(canvasEl, item, tabType) {
+        const pCtx = canvasEl.getContext("2d");
+        const w = canvasEl.width;
+        const h = canvasEl.height;
+        pCtx.clearRect(0, 0, w, h);
+
+        if (tabType === "effects") {
+          if (item.breakMode === "pixel") {
+            pCtx.fillStyle = item.color;
+            for (let i = 0; i < 9; i++) pCtx.fillRect(w * 0.14 + i * (w * 0.085), h * (0.38 + (i % 3) * 0.12), w * 0.06, w * 0.06);
+          } else if (item.breakMode === "ash") {
+            for (let i = 0; i < 12; i++) {
+              pCtx.fillStyle = i % 2 === 0 ? item.color : item.secondary;
+              pCtx.beginPath();
+              pCtx.arc(w * (0.2 + (i % 5) * 0.15), h * (0.25 + (i % 4) * 0.16), w * 0.035, 0, Math.PI * 2);
+              pCtx.fill();
+            }
+          } else if (item.breakMode === "quantum") {
+            pCtx.fillStyle = item.color; pCtx.fillRect(w * 0.12, h * 0.38, w * 0.25, 3);
+            pCtx.fillStyle = item.secondary; pCtx.fillRect(w * 0.44, h * 0.52, w * 0.2, 3);
+            pCtx.fillRect(w * 0.68, h * 0.34, w * 0.2, 3);
+          } else {
+            pCtx.lineWidth = Math.max(2, w * 0.04);
+            pCtx.strokeStyle = item.color;
+            pCtx.shadowBlur = 10;
+            pCtx.shadowColor = item.color;
+            pCtx.beginPath(); pCtx.moveTo(w * 0.1, h * 0.35); pCtx.quadraticCurveTo(w * 0.32, h * 0.45, w * 0.44, h * 0.78); pCtx.stroke();
+            pCtx.beginPath(); pCtx.moveTo(w * 0.9, h * 0.35); pCtx.quadraticCurveTo(w * 0.68, h * 0.45, w * 0.56, h * 0.78); pCtx.stroke();
+          }
+        } else if (tabType === "skins") {
+          drawHeadSkin(pCtx, w * 0.5, h * 0.5, w * 0.21, item, 1.35, 200);
+        } else if (tabType === "weapons") {
+          pCtx.save();
+          pCtx.translate(w * 0.5, h * 0.48);
+          pCtx.rotate(-0.7);
+          drawDetailedWeapon(pCtx, "katana", item, 1.2, w / 68);
+          pCtx.restore();
+        } else if (tabType === "pets") {
+          pCtx.save();
+          pCtx.translate(w * 0.5, h * 0.5);
+          pCtx.scale(w / 34, w / 34);
+          pCtx.shadowBlur = 10; pCtx.shadowColor = item.glow;
+          const pCol = item.rainbow ? "#38bdf8" : item.color;
+          if (item.kind === "drone") {
+            pCtx.fillStyle = "#0f172a"; pCtx.strokeStyle = pCol; pCtx.lineWidth = 1.8;
+            pCtx.beginPath(); pCtx.roundRect(-8, -5, 16, 10, 4); pCtx.fill(); pCtx.stroke();
+            pCtx.fillStyle = pCol; pCtx.beginPath(); pCtx.arc(0, 0, 2.5, 0, Math.PI * 2); pCtx.fill();
+            pCtx.fillRect(-11, -7, 5, 2); pCtx.fillRect(6, -7, 5, 2);
+          } else {
+            pCtx.fillStyle = pCol; pCtx.beginPath(); pCtx.arc(0, 0, 7, 0, Math.PI * 2); pCtx.fill();
+            pCtx.beginPath(); pCtx.moveTo(-6, -3); pCtx.lineTo(-9, -10); pCtx.lineTo(-2, -6); pCtx.moveTo(6, -3); pCtx.lineTo(9, -10); pCtx.lineTo(2, -6); pCtx.fill();
+            pCtx.fillStyle = "#090d16"; pCtx.fillRect(-3.5, -1, 2, 2); pCtx.fillRect(1.5, -1, 2, 2);
+          }
+          pCtx.restore();
+        } else {
+          pCtx.save();
+          pCtx.translate(w * 0.5, h * 0.52);
+          pCtx.scale(w / 46, w / 46);
+          if (item.slot === "hat") {
+            drawStickmanHat(pCtx, 0, 6, 9, item, 1.2);
+          } else if (item.slot === "cape") {
+            pCtx.fillStyle = item.color;
+            pCtx.beginPath(); pCtx.moveTo(-5, -10); pCtx.lineTo(5, -10); pCtx.lineTo(10, 12); pCtx.lineTo(-10, 12); pCtx.closePath(); pCtx.fill();
+            pCtx.strokeStyle = item.accent; pCtx.lineWidth = 1.2; pCtx.stroke();
+          } else if (item.slot === "jacket") {
+            pCtx.fillStyle = item.color; pCtx.fillRect(-6, -10, 12, 18);
+            pCtx.strokeStyle = item.accent; pCtx.lineWidth = 1.4; pCtx.strokeRect(-6, -10, 12, 18);
+            pCtx.fillStyle = item.accent; pCtx.fillRect(-1, -10, 2, 18);
+          } else {
+            pCtx.strokeStyle = item.color; pCtx.lineWidth = 5; pCtx.lineCap = "round";
+            pCtx.beginPath(); pCtx.moveTo(0, -8); pCtx.lineTo(-6, 12); pCtx.moveTo(0, -8); pCtx.lineTo(6, 12); pCtx.stroke();
+            pCtx.strokeStyle = item.accent; pCtx.lineWidth = 1.3; pCtx.stroke();
+          }
+          pCtx.restore();
+        }
+      }
+
+      function renderShop() {
+        const catalog = activeTab === "effects" ? LINE_EFFECTS : (activeTab === "skins" ? BALL_SKINS : (activeTab === "weapons" ? WEAPON_SKINS : (activeTab === "clothes" ? CLOTHES_CATALOG : PETS_CATALOG)));
+        const chestItems = catalog.filter(x => x.rarity !== "stars");
+        const starItems = catalog.filter(x => x.rarity === "stars");
+
+        const unlocked = activeTab === "effects" ? state.unlockedEffects : (activeTab === "skins" ? state.unlockedSkins : (activeTab === "weapons" ? state.unlockedWeapons : (activeTab === "clothes" ? state.unlockedClothes : state.unlockedPets)));
+        const isClothEquipped = (item) => {
+          if (item.slot === "hat") return state.equippedHat === item.id;
+          if (item.slot === "cape") return state.equippedCape === item.id;
+          if (item.slot === "jacket") return state.equippedJacket === item.id;
+          return state.equippedPants === item.id;
+        };
+        const equipped = activeTab === "effects" ? state.equippedEffect : (activeTab === "skins" ? state.equippedSkin : (activeTab === "weapons" ? state.equippedWeapon : state.equippedPet));
+        const chestCost = CHEST_COSTS[activeTab];
+        const freeLeft = (state.freeChests && state.freeChests[activeTab]) || 0;
+        const canAfford = freeLeft > 0 || state.coins >= chestCost;
+
+        const CHEST_THEMES = {
+          effects: {
+            title: "Сундук эффектов",
+            color: "#38bdf8",
+            bg: "rgba(56, 189, 248, 0.14)",
+            border: "rgba(56, 189, 248, 0.36)",
+            glow: "rgba(56, 189, 248, 0.35)"
+          },
+          skins: {
+            title: "Сундук скинов героя",
+            color: "#f59e0b",
+            bg: "rgba(245, 158, 11, 0.14)",
+            border: "rgba(245, 158, 11, 0.36)",
+            glow: "rgba(245, 158, 11, 0.35)"
+          },
+          weapons: {
+            title: "Кейс скинов оружия",
+            color: "#f43f5e",
+            bg: "rgba(244, 63, 94, 0.14)",
+            border: "rgba(244, 63, 94, 0.36)",
+            glow: "rgba(244, 63, 94, 0.35)"
+          },
+          clothes: {
+            title: "Сундук одежды",
+            color: "#10b981",
+            bg: "rgba(16, 185, 129, 0.14)",
+            border: "rgba(16, 185, 129, 0.36)",
+            glow: "rgba(16, 185, 129, 0.35)"
+          },
+          pets: {
+            title: "Сундук петов и дронов",
+            color: "#c084fc",
+            bg: "rgba(192, 132, 252, 0.14)",
+            border: "rgba(192, 132, 252, 0.36)",
+            glow: "rgba(192, 132, 252, 0.35)"
+          }
+        };
+        const chestTheme = CHEST_THEMES[activeTab] || CHEST_THEMES.effects;
+
+        let html = `
+          <div class="chest-banner">
+            <div class="chest-info">
+              <div class="chest-icon-box" style="--chest-color:${chestTheme.color};--chest-bg:${chestTheme.bg};--chest-border:${chestTheme.border};--chest-glow:${chestTheme.glow};">${ICONS.chest}</div>
+              <div>
+                <div class="chest-name">${chestTheme.title}</div>
+                <div class="chest-desc">Обычный 62% • Редкий 26% • Эпик 9% • Легенд. 3%</div>
+              </div>
+            </div>
+            <button class="btn-buy-chest" id="buyChestBtn" ${canAfford ? "" : "disabled"}>
+              ${freeLeft > 0 ? "Открыть • Бесплатно" : `Открыть • ${formatNum(chestCost)}`}
+            </button>
+          </div>
+        `;
+
+        const renderCards = (list, isDonate) => {
+          return list.map((item) => {
+            const isUnlocked = unlocked.includes(item.id);
+            const isEquipped = activeTab === "clothes" ? isClothEquipped(item) : (equipped === item.id);
+            let actionHtml = "";
+            if (isUnlocked) {
+              actionHtml = `<button class="btn-equip" data-equip-id="${item.id}">${isEquipped ? `${ICONS.check} Выбрано` : "Выбрать"}</button>`;
+            } else if (isDonate) {
+              actionHtml = `<button class="btn-stars" data-star-id="${item.id}">${ICONS.star} Купить • ${item.starsPrice} ★</button>`;
+            } else {
+              actionHtml = `<div class="btn-equip" style="opacity:0.75;cursor:default;">${ICONS.lock} Из кейса</div>`;
+            }
+
+            return `
+              <div class="cosmetic-card ${isEquipped ? "equipped" : ""} ${!isUnlocked && !isDonate ? "locked" : ""}">
+                <div class="cosmetic-top">
+                  <canvas class="preview-canvas" width="76" height="76" data-preview-id="${item.id}"></canvas>
+                  <span class="rarity-tag rarity-${item.rarity}">${item.rarityLabel}</span>
+                </div>
+                <div class="cosmetic-name">${item.name}</div>
+                <div class="cosmetic-desc">${item.desc}</div>
+                ${actionHtml}
+              </div>
+            `;
+          }).join("");
+        };
+
+        html += `<div class="section-label">${ICONS.star} За Telegram Stars</div>`;
+        html += `<div class="items-grid">${renderCards(starItems, true)}</div>`;
+        html += `<div class="section-label">Из кейсов за монеты</div>`;
+        html += `<div class="items-grid">${renderCards(chestItems, false)}</div>`;
+
+        shopBody.innerHTML = html;
+
+        shopBody.querySelectorAll("[data-preview-id]").forEach((cv) => {
+          const id = cv.getAttribute("data-preview-id");
+          const item = catalog.find(x => x.id === id);
+          if (item) renderItemPreview(cv, item, activeTab);
+        });
+
+        document.getElementById("buyChestBtn")?.addEventListener("click", () => openChest(activeTab));
+
+        shopBody.querySelectorAll("[data-equip-id]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const id = btn.getAttribute("data-equip-id");
+            if (activeTab === "effects") state.equippedEffect = id;
+            else if (activeTab === "skins") state.equippedSkin = id;
+            else if (activeTab === "weapons") state.equippedWeapon = id;
+            else if (activeTab === "pets") state.equippedPet = state.equippedPet === id ? "" : id;
+            else {
+              const cItem = CLOTHES_CATALOG.find(c => c.id === id);
+              if (cItem) {
+                if (cItem.slot === "hat") state.equippedHat = state.equippedHat === id ? "" : id;
+                else if (cItem.slot === "cape") state.equippedCape = state.equippedCape === id ? "" : id;
+                else if (cItem.slot === "jacket") state.equippedJacket = state.equippedJacket === id ? "" : id;
+                else state.equippedPants = state.equippedPants === id ? "" : id;
+              }
+            }
+            playUiSound("buy");
+            saveState();
+            renderShop();
+          });
+        });
+
+        shopBody.querySelectorAll("[data-star-id]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const id = btn.getAttribute("data-star-id");
+            const item = starItems.find(x => x.id === id);
+            if (item) openStarConfirm(item, activeTab);
+          });
+        });
+      }
+
+      function pickWeightedRarity() {
+        const roll = Math.random() * 100;
+        if (roll < RARITY_WEIGHTS.legendary) return "legendary";
+        if (roll < RARITY_WEIGHTS.legendary + RARITY_WEIGHTS.epic) return "epic";
+        if (roll < RARITY_WEIGHTS.legendary + RARITY_WEIGHTS.epic + RARITY_WEIGHTS.rare) return "rare";
+        return "common";
+      }
+
+      function openChest(tabType) {
+        const cost = CHEST_COSTS[tabType];
+        if (!state.freeChests) state.freeChests = { effects: 1, skins: 1, weapons: 1, clothes: 1, pets: 1 };
+        const isFree = (state.freeChests[tabType] || 0) > 0;
+        if (!isFree && state.coins < cost) return;
+
+        if (isFree) {
+          state.freeChests[tabType] -= 1;
+        } else {
+          state.coins -= cost;
+        }
+        const catalog = (tabType === "effects" ? LINE_EFFECTS : (tabType === "skins" ? BALL_SKINS : (tabType === "weapons" ? WEAPON_SKINS : (tabType === "clothes" ? CLOTHES_CATALOG : PETS_CATALOG)))).filter(x => x.rarity !== "stars");
+        const unlocked = tabType === "effects" ? state.unlockedEffects : (tabType === "skins" ? state.unlockedSkins : (tabType === "weapons" ? state.unlockedWeapons : (tabType === "clothes" ? state.unlockedClothes : state.unlockedPets)));
+
+        const targetRarity = pickWeightedRarity();
+        let pool = catalog.filter(x => x.rarity === targetRarity);
+        if (!pool.length) pool = catalog;
+
+        const won = pool[Math.floor(Math.random() * pool.length)];
+        const isDuplicate = unlocked.includes(won.id);
+
+        if (!isDuplicate) {
+          unlocked.push(won.id);
+          if (tabType === "effects") state.equippedEffect = won.id;
+          else if (tabType === "skins") state.equippedSkin = won.id;
+          else if (tabType === "weapons") state.equippedWeapon = won.id;
+          else if (tabType === "pets") state.equippedPet = won.id;
+          else {
+            if (won.slot === "hat") state.equippedHat = won.id;
+            else if (won.slot === "cape") state.equippedCape = won.id;
+            else if (won.slot === "jacket") state.equippedJacket = won.id;
+            else state.equippedPants = won.id;
+          }
+        }
+
+        const CHEST_ANIM_THEMES = {
+          effects: { title: "СУНДУК ЭФФЕКТОВ", color: "#38bdf8", glow: "rgba(56, 189, 248, 0.45)", fill: "rgba(56, 189, 248, 0.16)" },
+          skins:   { title: "СУНДУК ГЕРОЯ",    color: "#f59e0b", glow: "rgba(245, 158, 11, 0.45)", fill: "rgba(245, 158, 11, 0.16)" },
+          weapons: { title: "КЕЙС ОРУЖИЯ",     color: "#f43f5e", glow: "rgba(244, 63, 94, 0.45)",  fill: "rgba(244, 63, 94, 0.16)" },
+          clothes: { title: "СУНДУК ОДЕЖДЫ",   color: "#10b981", glow: "rgba(16, 185, 129, 0.45)", fill: "rgba(16, 185, 129, 0.16)" },
+          pets:    { title: "СУНДУК ПЕТОВ",    color: "#c084fc", glow: "rgba(192, 132, 252, 0.45)", fill: "rgba(192, 132, 252, 0.16)" }
+        };
+        const RARITY_GLOWS = {
+          common:    { color: "#94a3b8", glow: "rgba(148, 163, 184, 0.55)" },
+          rare:      { color: "#38bdf8", glow: "rgba(56, 189, 248, 0.65)" },
+          epic:      { color: "#a855f7", glow: "rgba(168, 85, 247, 0.72)" },
+          legendary: { color: "#f59e0b", glow: "rgba(245, 158, 11, 0.78)" }
+        };
+        const cTheme = CHEST_ANIM_THEMES[tabType] || CHEST_ANIM_THEMES.effects;
+        const rTheme = RARITY_GLOWS[won.rarity] || RARITY_GLOWS.common;
+
+        const sparksHtml = [
+          [-44, -42], [46, -40], [-56, 4], [58, 2],
+          [-38, 42], [40, 44], [0, -58], [0, 54]
+        ].map(([sx, sy]) => `<span class="chest-spark" style="--sx:${sx}px;--sy:${sy}px;"></span>`).join("");
+
+        playUiSound("buy");
+        saveState();
+        updateHud();
+        renderShop();
+
+        rewardBox.innerHTML = `
+          <div class="rarity-tag rarity-${won.rarity}" style="display:inline-block;">${cTheme.title}</div>
+          <div class="chest-open-stage" style="--chest-glow:${cTheme.glow};--rarity-glow:${rTheme.glow};--rarity-color:${rTheme.color};">
+            <div class="chest-rays"></div>
+            <div class="chest-glow-ring"></div>
+            ${sparksHtml}
+            <svg class="chest-svg-anim" width="96" height="96" viewBox="0 0 64 64" fill="none">
+              <g class="chest-body">
+                <rect x="10" y="29" width="44" height="24" rx="5" fill="${cTheme.fill}" stroke="${cTheme.color}" stroke-width="2.4"/>
+                <line x1="20" y1="29" x2="20" y2="53" stroke="${cTheme.color}" stroke-width="2"/>
+                <line x1="44" y1="29" x2="44" y2="53" stroke="${cTheme.color}" stroke-width="2"/>
+                <rect x="27" y="33" width="10" height="11" rx="2.5" fill="#0b0f19" stroke="${cTheme.color}" stroke-width="2"/>
+                <circle cx="32" cy="38.5" r="2" fill="${rTheme.color}"/>
+              </g>
+              <g class="chest-lid">
+                <path d="M9 28 C9 16, 17 12, 32 12 C47 12, 55 16, 55 28 Z" fill="${cTheme.fill}" stroke="${cTheme.color}" stroke-width="2.4"/>
+                <line x1="20" y1="14" x2="20" y2="28" stroke="${cTheme.color}" stroke-width="2"/>
+                <line x1="44" y1="14" x2="44" y2="28" stroke="${cTheme.color}" stroke-width="2"/>
+                <rect x="28" y="24" width="8" height="5" rx="1.5" fill="${cTheme.color}"/>
+              </g>
+            </svg>
+          </div>
+          <div style="font-size:14px;font-weight:700;color:#cbd5e1;">Открываем сундук...</div>
+        `;
+        rewardOverlay.classList.add("open");
+
+        setTimeout(() => {
+          playUiSound("chest");
+          showRewardModal(
+            isDuplicate ? "ДУБЛИКАТ" : `НОВОЕ • ${won.rarityLabel.toUpperCase()}`,
+            `rarity-${won.rarity}`,
+            won,
+            tabType,
+            won.name,
+            isDuplicate
+              ? "Уже есть в коллекции."
+              : `${won.desc}. Предмет сразу экипирован.`
+          );
+        }, 1100);
+      }
+
+      function showRewardModal(tagText, tagClass, item, tabType, title, desc) {
+        rewardBox.innerHTML = `
+          <div class="reward-pop">
+            <div class="rarity-tag ${tagClass}" style="display:inline-block;">${tagText}</div>
+            <canvas class="reward-preview" id="dynRewardCanvas" width="152" height="152"></canvas>
+            <div style="font-size:16px;font-weight:700;margin-bottom:4px;">${title}</div>
+            <div style="font-size:12px;color:#7c879b;line-height:1.4;">${desc}</div>
+            <button class="btn-ok" id="dynRewardOk">Готово</button>
+          </div>
+        `;
+        renderItemPreview(document.getElementById("dynRewardCanvas"), item, tabType);
+        document.getElementById("dynRewardOk").addEventListener("click", () => {
+          rewardOverlay.classList.remove("open");
+        });
+        rewardOverlay.classList.add("open");
+      }
+
+      function openStarConfirm(item, tabType) {
+        rewardBox.innerHTML = `
+          <div class="rarity-tag rarity-stars" style="display:inline-block;">TELEGRAM STARS</div>
+          <canvas class="reward-preview" id="starConfirmCanvas" width="152" height="152"></canvas>
+          <div style="font-size:16px;font-weight:700;margin-bottom:4px;">${item.name}</div>
+          <div style="font-size:12px;color:#7c879b;line-height:1.4;">${item.desc}</div>
+          <div class="btn-row">
+            <button class="btn-secondary" id="starCancelBtn">Отмена</button>
+            <button class="btn-stars" id="starPayBtn" style="padding:10px;">${ICONS.star} Оплатить ${item.starsPrice} ★</button>
+          </div>
+        `;
+        renderItemPreview(document.getElementById("starConfirmCanvas"), item, tabType);
+        document.getElementById("starCancelBtn").addEventListener("click", () => {
+          rewardOverlay.classList.remove("open");
+        });
+        document.getElementById("starPayBtn").addEventListener("click", () => {
+          const unlocked = tabType === "effects" ? state.unlockedEffects : (tabType === "skins" ? state.unlockedSkins : (tabType === "weapons" ? state.unlockedWeapons : (tabType === "clothes" ? state.unlockedClothes : state.unlockedPets)));
+          if (!unlocked.includes(item.id)) unlocked.push(item.id);
+          if (tabType === "effects") state.equippedEffect = item.id;
+          else if (tabType === "skins") state.equippedSkin = item.id;
+          else if (tabType === "weapons") state.equippedWeapon = item.id;
+          else if (tabType === "pets") state.equippedPet = item.id;
+          else {
+            if (item.slot === "hat") state.equippedHat = item.id;
+            else if (item.slot === "cape") state.equippedCape = item.id;
+            else if (item.slot === "jacket") state.equippedJacket = item.id;
+            else state.equippedPants = item.id;
+          }
+          playUiSound("chest");
+          saveState();
+          updateHud();
+          renderShop();
+          rewardOverlay.classList.remove("open");
+        });
+        rewardOverlay.classList.add("open");
+      }
+
+      function showAdminAuthOverlay() {
+        const now = Date.now();
+        if (now < authLockUntil) {
+          const sec = Math.ceil((authLockUntil - now) / 1000);
+          rewardBox.innerHTML = `
+            <div class="rarity-tag rarity-legendary" style="display:inline-block;">БЛОКИРОВКА</div>
+            <div style="font-size:15px;font-weight:700;margin-top:10px;">Слишком много попыток</div>
+            <div style="font-size:12px;color:#7c879b;margin-top:6px;">Повторите через ${sec} сек.</div>
+            <button class="btn-ok" id="lockOkBtn">Закрыть</button>
+          `;
+          document.getElementById("lockOkBtn").addEventListener("click", () => rewardOverlay.classList.remove("open"));
+          rewardOverlay.classList.add("open");
+          return;
+        }
+
+        rewardBox.innerHTML = `
+          <div class="rarity-tag rarity-epic" style="display:inline-block;">SHA-256 ЗАЩИТА</div>
+          <div style="font-size:16px;font-weight:700;margin-top:10px;">Вход в админ-панель</div>
+          <div style="font-size:12px;color:#7c879b;margin-top:4px;">Введите Telegram ID владельца</div>
+          <input class="admin-input" id="adminIdInput" type="password" inputmode="numeric" placeholder="Telegram ID" />
+          <div id="adminAuthErr" style="font-size:11px;color:#f43f5e;margin-top:6px;display:none;">Доступ запрещён</div>
+          <div class="btn-row">
+            <button class="btn-secondary" id="adminAuthCancel">Отмена</button>
+            <button class="btn-ok" id="adminAuthSubmit" style="margin-top:0;">Войти</button>
+          </div>
+        `;
+        document.getElementById("adminAuthCancel").addEventListener("click", () => {
+          rewardOverlay.classList.remove("open");
+        });
+        document.getElementById("adminAuthSubmit").addEventListener("click", async () => {
+          const rawVal = document.getElementById("adminIdInput").value.trim();
+          const digest = await sha256Hex(`${rawVal}:${ADMIN_SALT}`);
+          if (digest === ADMIN_ID_HASH) {
+            failedAuthAttempts = 0;
+            adminSessionVerified = true;
+            await dbAddAdminLog("AUTH_SUCCESS", rawVal, "Вход в админ-панель");
+            updateHud();
+            rewardOverlay.classList.remove("open");
+            openAdmin();
+          } else {
+            failedAuthAttempts++;
+            await dbAddAdminLog("AUTH_DENIED", rawVal || "unknown", "Неверный ID");
+            if (failedAuthAttempts >= 3) {
+              authLockUntil = Date.now() + 30000;
+              failedAuthAttempts = 0;
+              rewardOverlay.classList.remove("open");
+              showAdminAuthOverlay();
+            } else {
+              document.getElementById("adminAuthErr").style.display = "block";
+            }
+          }
+        });
+        rewardOverlay.classList.add("open");
+      }
+
+      // --- Admin Panel ---
+      const adminModal = document.getElementById("adminModal");
+      const closeAdminBtn = document.getElementById("closeAdminBtn");
+      const adminBody = document.getElementById("adminBody");
+
+      async function openAdmin() {
+        if (!isAdmin()) return;
+        await renderAdmin();
+        adminModal.classList.add("open");
+      }
+
+      function closeAdmin() {
+        adminModal.classList.remove("open");
+      }
+
+      adminBtn.addEventListener("click", openAdmin);
+      closeAdminBtn.addEventListener("click", closeAdmin);
+      adminModal.addEventListener("click", (e) => {
+        if (e.target === adminModal) closeAdmin();
+      });
+
+      async function renderAdmin() {
+        if (!isAdmin()) return;
+        const logs = await dbGetLogs(15);
+        const dbPlayers = (await dbGetAllPlayers()).sort((a, b) => (b.totalBroken || 0) - (a.totalBroken || 0));
+
+        adminBody.innerHTML = `
+          <div class="admin-section">
+            <div class="section-label">Выдача монет • ${currentPlayerId}</div>
+            <div class="admin-inline">
+              <input class="admin-input" id="admCoinInput" type="number" placeholder="Сумма монет" value="1000000" />
+              <button class="admin-btn primary" id="admGiveCustomBtn" style="padding:9px 14px;white-space:nowrap;">Выдать</button>
+            </div>
+            <div class="admin-btn-grid">
+              <button class="admin-btn primary" data-adm-coins="100000">+100K</button>
+              <button class="admin-btn primary" data-adm-coins="1000000">+1M</button>
+              <button class="admin-btn primary" data-adm-coins="10000000">+10M</button>
+            </div>
+            <div class="admin-btn-grid">
+              <button class="admin-btn" data-adm-lines="1">+1 ур. линий</button>
+              <button class="admin-btn" data-adm-coinslvl="1">+1 ур. монет</button>
+              <button class="admin-btn primary" data-adm-unlockall="1">Выдать всё</button>
+            </div>
+            <div class="admin-btn-grid">
+              <button class="admin-btn danger" data-adm-reset="1" style="grid-column: span 3;">Сбросить прогресс</button>
+            </div>
+          </div>
+
+          <div class="admin-section">
+            <div class="section-label">Донат и обычные скины героя</div>
+            ${BALL_SKINS.map(s => {
+              const has = state.unlockedSkins.includes(s.id);
+              return `
+                <div class="admin-item-row">
+                  <span>${s.name} <span style="color:#7c879b;">• ${s.rarityLabel}</span></span>
+                  <button class="admin-btn ${has ? "" : "primary"}" style="padding:5px 10px;" data-adm-skin="${s.id}">
+                    ${has ? "Выбрать" : "Выдать"}
+                  </button>
+                </div>
+              `;
+            }).join("")}
+          </div>
+
+          <div class="admin-section">
+            <div class="section-label">Донат и обычные эффекты линий</div>
+            ${LINE_EFFECTS.map(ef => {
+              const has = state.unlockedEffects.includes(ef.id);
+              return `
+                <div class="admin-item-row">
+                  <span>${ef.name} <span style="color:#7c879b;">• ${ef.rarityLabel}</span></span>
+                  <button class="admin-btn ${has ? "" : "primary"}" style="padding:5px 10px;" data-adm-effect="${ef.id}">
+                    ${has ? "Выбрать" : "Выдать"}
+                  </button>
+                </div>
+              `;
+            }).join("")}
+          </div>
+
+          <div class="admin-section">
+            <div class="section-label">Донат и обычные скины оружия</div>
+            ${WEAPON_SKINS.map(w => {
+              const has = state.unlockedWeapons.includes(w.id);
+              return `
+                <div class="admin-item-row">
+                  <span>${w.name} <span style="color:#7c879b;">• ${w.rarityLabel}</span></span>
+                  <button class="admin-btn ${has ? "" : "primary"}" style="padding:5px 10px;" data-adm-weapon="${w.id}">
+                    ${has ? "Выбрать" : "Выдать"}
+                  </button>
+                </div>
+              `;
+            }).join("")}
+          </div>
+
+          <div class="admin-section">
+            <div class="section-label">Одежда и аксессуары</div>
+            ${CLOTHES_CATALOG.map(c => {
+              const has = state.unlockedClothes.includes(c.id);
+              return `
+                <div class="admin-item-row">
+                  <span>${c.name} <span style="color:#7c879b;">• ${c.rarityLabel}</span></span>
+                  <button class="admin-btn ${has ? "" : "primary"}" style="padding:5px 10px;" data-adm-cloth="${c.id}">
+                    ${has ? "Надеть" : "Выдать"}
+                  </button>
+                </div>
+              `;
+            }).join("")}
+          </div>
+
+          <div class="admin-section">
+            <div class="section-label">Дроны и питомцы</div>
+            ${PETS_CATALOG.map(pt => {
+              const has = state.unlockedPets.includes(pt.id);
+              return `
+                <div class="admin-item-row">
+                  <span>${pt.name} <span style="color:#7c879b;">• ${pt.rarityLabel}</span></span>
+                  <button class="admin-btn ${has ? "" : "primary"}" style="padding:5px 10px;" data-adm-pet="${pt.id}">
+                    ${has ? "Выбрать" : "Выдать"}
+                  </button>
+                </div>
+              `;
+            }).join("")}
+          </div>
+
+          <div class="admin-section">
+            <div class="section-label">База данных игроков</div>
+            <div class="db-log-box" style="margin-bottom:10px;">
+              ${dbPlayers.length ? dbPlayers.slice(0, 12).map((p, i) => `<div>#${i + 1} ${p.playerName || p.playerId} — ${formatNum(p.totalBroken || 0)} линий • ${formatNum(p.coins || 0)} монет</div>`).join("") : "<div>Пусто</div>"}
+            </div>
+            <div class="section-label">Журнал действий админа</div>
+            <div class="db-log-box">
+              ${logs.length ? logs.map(l => `<div>[${l.time}] ${l.action}: ${l.detail}</div>`).join("") : "<div>Записей пока нет</div>"}
+            </div>
+          </div>
+        `;
+
+        document.getElementById("admGiveCustomBtn")?.addEventListener("click", async () => {
+          const val = Math.max(0, Math.floor(Number(document.getElementById("admCoinInput").value) || 0));
+          if (val > 0) {
+            state.coins += val;
+            await dbAddAdminLog("GRANT_COINS", currentPlayerId, `+${formatNum(val)} монет`);
+            saveState(); updateHud(); renderAdmin();
+          }
+        });
+
+        adminBody.querySelectorAll("[data-adm-coins]").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            const val = Number(btn.getAttribute("data-adm-coins"));
+            state.coins += val;
+            await dbAddAdminLog("GRANT_COINS", currentPlayerId, `+${formatNum(val)} монет`);
+            saveState(); updateHud(); renderAdmin();
+          });
+        });
+
+        adminBody.querySelector("[data-adm-unlockall]")?.addEventListener("click", async () => {
+          state.unlockedSkins = BALL_SKINS.map(s => s.id);
+          state.unlockedEffects = LINE_EFFECTS.map(e => e.id);
+          state.unlockedWeapons = WEAPON_SKINS.map(w => w.id);
+          state.unlockedClothes = CLOTHES_CATALOG.map(c => c.id);
+          state.unlockedPets = PETS_CATALOG.map(p => p.id);
+          await dbAddAdminLog("UNLOCK_ALL", currentPlayerId, "Выданы все предметы");
+          saveState(); updateHud(); renderAdmin();
+        });
+
+        adminBody.querySelector("[data-adm-lines]")?.addEventListener("click", async () => {
+          state.linesLevel += 1;
+          fillLinesAhead();
+          await dbAddAdminLog("UPGRADE_LINES", currentPlayerId, `Ур. ${state.linesLevel}`);
+          saveState(); updateHud(); renderAdmin();
+        });
+
+        adminBody.querySelector("[data-adm-coinslvl]")?.addEventListener("click", async () => {
+          state.coinsLevel += 1;
+          await dbAddAdminLog("UPGRADE_COINS", currentPlayerId, `Ур. ${state.coinsLevel}`);
+          saveState(); updateHud(); renderAdmin();
+        });
+
+        adminBody.querySelector("[data-adm-reset]")?.addEventListener("click", async () => {
+          state = { ...defaultState };
+          await dbAddAdminLog("RESET", currentPlayerId, "Сброс прогресса");
+          saveState(); updateHud(); renderAdmin();
+        });
+
+        adminBody.querySelectorAll("[data-adm-weapon]").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            const id = btn.getAttribute("data-adm-weapon");
+            if (!state.unlockedWeapons.includes(id)) state.unlockedWeapons.push(id);
+            state.equippedWeapon = id;
+            await dbAddAdminLog("GRANT_WEAPON", currentPlayerId, id);
+            saveState(); updateHud(); renderAdmin();
+          });
+        });
+
+        adminBody.querySelectorAll("[data-adm-skin]").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            const id = btn.getAttribute("data-adm-skin");
+            if (!state.unlockedSkins.includes(id)) state.unlockedSkins.push(id);
+            state.equippedSkin = id;
+            await dbAddAdminLog("GRANT_SKIN", currentPlayerId, id);
+            saveState(); updateHud(); renderAdmin();
+          });
+        });
+
+        adminBody.querySelectorAll("[data-adm-pet]").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            const id = btn.getAttribute("data-adm-pet");
+            if (!state.unlockedPets.includes(id)) state.unlockedPets.push(id);
+            state.equippedPet = id;
+            await dbAddAdminLog("GRANT_PET", currentPlayerId, id);
+            saveState(); updateHud(); renderAdmin();
+          });
+        });
+
+        adminBody.querySelectorAll("[data-adm-cloth]").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            const id = btn.getAttribute("data-adm-cloth");
+            const cItem = CLOTHES_CATALOG.find(c => c.id === id);
+            if (!state.unlockedClothes.includes(id)) state.unlockedClothes.push(id);
+            if (cItem) {
+              if (cItem.slot === "hat") state.equippedHat = id;
+              else if (cItem.slot === "cape") state.equippedCape = id;
+              else if (cItem.slot === "jacket") state.equippedJacket = id;
+              else state.equippedPants = id;
+            }
+            await dbAddAdminLog("GRANT_CLOTH", currentPlayerId, id);
+            saveState(); updateHud(); renderAdmin();
+          });
+        });
+
+        adminBody.querySelectorAll("[data-adm-effect]").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            const id = btn.getAttribute("data-adm-effect");
+            if (!state.unlockedEffects.includes(id)) state.unlockedEffects.push(id);
+            state.equippedEffect = id;
+            await dbAddAdminLog("GRANT_EFFECT", currentPlayerId, id);
+            saveState(); updateHud(); renderAdmin();
+          });
+        });
+      }
+
+      // --- Boot ---
+      window.addEventListener("resize", resizeCanvas);
+      window.onload = async () => {
+        await openDatabase();
+
+        if (tgUserId) {
+          const digest = await sha256Hex(`${tgUserId}:${ADMIN_SALT}`);
+          if (digest === ADMIN_ID_HASH) {
+            adminSessionVerified = true;
+          }
+        }
+
+        let serverRecord = null;
+        if (location.protocol === "http:" || location.protocol === "https:") {
+          try {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 1500);
+            const res = await fetch(`/api/player?tgId=${encodeURIComponent(currentPlayerId)}`, { signal: ctrl.signal });
+            clearTimeout(timer);
+            if (res.ok) serverRecord = await res.json();
+          } catch (_) {}
+        }
+
+        const dbRecord = await dbLoadPlayer(currentPlayerId);
+        if (dbRecord && (dbRecord.totalBroken || 0) >= state.totalBroken) {
+          state = {
+            ...defaultState,
+            coins: dbRecord.coins ?? state.coins,
+            linesLevel: dbRecord.linesLevel ?? state.linesLevel,
+            coinsLevel: dbRecord.coinsLevel ?? state.coinsLevel,
+            totalBroken: dbRecord.totalBroken ?? state.totalBroken,
+            soundOn: dbRecord.soundOn ?? state.soundOn,
+            slowMo: dbRecord.slowMo ?? state.slowMo,
+            unlockedEffects: dbRecord.unlockedEffects || state.unlockedEffects,
+            equippedEffect: dbRecord.equippedEffect || state.equippedEffect,
+            unlockedSkins: dbRecord.unlockedSkins || state.unlockedSkins,
+            equippedSkin: dbRecord.equippedSkin || state.equippedSkin,
+            unlockedWeapons: dbRecord.unlockedWeapons || state.unlockedWeapons,
+            equippedWeapon: dbRecord.equippedWeapon || state.equippedWeapon,
+            unlockedClothes: dbRecord.unlockedClothes || state.unlockedClothes,
+            equippedHat: dbRecord.equippedHat ?? state.equippedHat,
+            equippedCape: dbRecord.equippedCape ?? state.equippedCape,
+            equippedJacket: dbRecord.equippedJacket ?? state.equippedJacket,
+            equippedPants: dbRecord.equippedPants ?? state.equippedPants,
+            unlockedPets: dbRecord.unlockedPets || state.unlockedPets,
+            equippedPet: dbRecord.equippedPet ?? state.equippedPet
+          };
+        }
+
+        if (serverRecord && serverRecord.playerId) {
+          const mergeUnique = (a, b) => Array.from(new Set([...(a || []), ...(b || [])]));
+          state.unlockedEffects = mergeUnique(state.unlockedEffects, serverRecord.unlockedEffects);
+          state.unlockedSkins = mergeUnique(state.unlockedSkins, serverRecord.unlockedSkins);
+          state.unlockedWeapons = mergeUnique(state.unlockedWeapons, serverRecord.unlockedWeapons);
+          state.unlockedClothes = mergeUnique(state.unlockedClothes, serverRecord.unlockedClothes);
+          state.unlockedPets = mergeUnique(state.unlockedPets, serverRecord.unlockedPets);
+          if ((serverRecord.coins || 0) > state.coins) state.coins = serverRecord.coins;
+          if ((serverRecord.totalBroken || 0) > state.totalBroken) {
+            state.totalBroken = serverRecord.totalBroken;
+            state.linesLevel = Math.max(state.linesLevel, serverRecord.linesLevel || 0);
+            state.coinsLevel = Math.max(state.coinsLevel, serverRecord.coinsLevel || 0);
+          }
+        }
+        if (state.coins >= 900000000000) state.coins = 0;
+
+        resizeCanvas();
+        initLines();
+        updateHud();
+        lastTime = performance.now();
+        requestAnimationFrame(loop);
+      };
+    })();
+  </script>
+</body>
+</html>
