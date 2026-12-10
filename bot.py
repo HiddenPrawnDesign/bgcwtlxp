@@ -6,7 +6,7 @@ from pathlib import Path
 
 from flask import Flask, jsonify, request, send_from_directory
 import telebot
-from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
+from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice, WebAppInfo
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 WEBAPP_URL = os.getenv("WEBAPP_URL", "https://ballarena-6nlx.onrender.com")
@@ -100,6 +100,17 @@ CATALOG = {
         ],
     },
 }
+
+import re
+
+STARS_ITEMS = {}
+for _cat_key, _cat_data in CATALOG.items():
+    for _item_id, _item_label in _cat_data["items"]:
+        _m = re.search(r"\[(\d+)\s*★\]", _item_label)
+        if _m:
+            _clean_name = re.sub(r"\s*\[\d+\s*★\]", "", _item_label).strip()
+            STARS_ITEMS[(_cat_key, _item_id)] = (_clean_name, int(_m.group(1)))
+
 
 db_lock = threading.Lock()
 
@@ -269,6 +280,38 @@ def api_save_player():
         conn.commit()
         conn.close()
     return jsonify({"ok": True})
+
+
+@app.post("/api/stars-invoice")
+def api_create_stars_invoice():
+    if not BOT_TOKEN or BOT_TOKEN == "YOUR_BOT_TOKEN_HERE":
+        return jsonify({"ok": False, "error": "Бот не настроен: отсутствует BOT_TOKEN."}), 500
+    body = request.get_json(silent=True) or {}
+    tg_id = str(body.get("playerId", "")).strip()
+    cat_key = str(body.get("category", "")).strip()
+    item_id = str(body.get("itemId", "")).strip()
+    if not tg_id or not cat_key or not item_id:
+        return jsonify({"ok": False, "error": "Неверные параметры чека."}), 400
+    star_entry = STARS_ITEMS.get((cat_key, item_id))
+    if not star_entry:
+        return jsonify({"ok": False, "error": "Товар не найден или не продаётся за Stars."}), 400
+
+    item_title, stars_amount = star_entry
+    payload = json.dumps({"tgId": tg_id, "cat": cat_key, "itemId": item_id}, separators=(",", ":"))
+    try:
+        invoice_url = bot.create_invoice_link(
+            title=item_title[:32],
+            description=f"Покупка предмета «{item_title}» в Line Cutter",
+            payload=payload,
+            provider_token="",
+            currency="XTR",
+            prices=[LabeledPrice(label=item_title[:32], amount=stars_amount)],
+        )
+        if not invoice_url:
+            return jsonify({"ok": False, "error": "Не удалось создать счёт оплаты."}), 500
+        return jsonify({"ok": True, "invoiceUrl": invoice_url})
+    except Exception as exc:
+        return jsonify({"ok": False, "error": f"Ошибка создания чека: {exc}"}), 500
 
 
 # --- Telegram Bot ---
@@ -528,6 +571,39 @@ def handle_target_id_input(message):
         message,
         f"Готово! Предмет «{item_name}» выдан игроку с Telegram ID {text} и сохранён в базе данных.",
     )
+
+
+@bot.pre_checkout_query_handler(func=lambda q: True)
+def handle_pre_checkout(query):
+    try:
+        data = json.loads(query.invoice_payload or "{}")
+        cat_key = data.get("cat", "")
+        item_id = data.get("itemId", "")
+        star_entry = STARS_ITEMS.get((cat_key, item_id))
+        if not star_entry or query.currency != "XTR" or int(query.total_amount) != star_entry[1]:
+            bot.answer_pre_checkout_query(query.id, ok=False, error_message="Чек недействителен или сумма не совпадает.")
+            return
+        bot.answer_pre_checkout_query(query.id, ok=True)
+    except Exception:
+        bot.answer_pre_checkout_query(query.id, ok=False, error_message="Ошибка проверки чека.")
+
+
+@bot.message_handler(content_types=["successful_payment"])
+def handle_successful_payment(message):
+    sp = message.successful_payment
+    if not sp:
+        return
+    try:
+        data = json.loads(sp.invoice_payload or "{}")
+        cat_key = data.get("cat", "")
+        item_id = data.get("itemId", "")
+        tg_id = str(data.get("tgId") or message.from_user.id)
+        if (cat_key, item_id) in STARS_ITEMS:
+            grant_item_to_player(tg_id, cat_key, item_id, 0)
+            item_name = STARS_ITEMS[(cat_key, item_id)][0]
+            bot.send_message(message.chat.id, f"Оплата прошла! Предмет «{item_name}» добавлен в вашу коллекцию.")
+    except Exception:
+        pass
 
 
 if __name__ == "__main__":

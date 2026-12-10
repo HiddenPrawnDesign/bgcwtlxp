@@ -3868,33 +3868,87 @@
           <canvas class="reward-preview" id="starConfirmCanvas" width="152" height="152"></canvas>
           <div style="font-size:16px;font-weight:700;margin-bottom:4px;">${item.name}</div>
           <div style="font-size:12px;color:#7c879b;line-height:1.4;">${item.desc}</div>
+          <div id="starPayError" style="display:none;font-size:11px;color:#fb7185;margin-top:8px;line-height:1.35;"></div>
           <div class="btn-row">
             <button class="btn-secondary" id="starCancelBtn">Отмена</button>
             <button class="btn-stars" id="starPayBtn" style="padding:10px;">${ICONS.star} Оплатить ${item.starsPrice} ★</button>
           </div>
         `;
         renderItemPreview(document.getElementById("starConfirmCanvas"), item, tabType);
-        document.getElementById("starCancelBtn").addEventListener("click", () => {
+        const cancelBtn = document.getElementById("starCancelBtn");
+        const payBtn = document.getElementById("starPayBtn");
+        const errBox = document.getElementById("starPayError");
+
+        const showPayError = (msg) => {
+          errBox.textContent = msg;
+          errBox.style.display = "block";
+          payBtn.disabled = false;
+          cancelBtn.disabled = false;
+          payBtn.innerHTML = `${ICONS.star} Оплатить ${item.starsPrice} ★`;
+        };
+
+        cancelBtn.addEventListener("click", () => {
           rewardOverlay.classList.remove("open");
         });
-        document.getElementById("starPayBtn").addEventListener("click", () => {
-          const unlocked = tabType === "effects" ? state.unlockedEffects : (tabType === "skins" ? state.unlockedSkins : (tabType === "weapons" ? state.unlockedWeapons : (tabType === "clothes" ? state.unlockedClothes : state.unlockedPets)));
-          if (!unlocked.includes(item.id)) unlocked.push(item.id);
-          if (tabType === "effects") state.equippedEffect = item.id;
-          else if (tabType === "skins") state.equippedSkin = item.id;
-          else if (tabType === "weapons") state.equippedWeapon = item.id;
-          else if (tabType === "pets") state.equippedPet = item.id;
-          else {
-            if (item.slot === "hat") state.equippedHat = item.id;
-            else if (item.slot === "cape") state.equippedCape = item.id;
-            else if (item.slot === "jacket") state.equippedJacket = item.id;
-            else state.equippedPants = item.id;
+
+        payBtn.addEventListener("click", async () => {
+          const tgApp = window.Telegram && window.Telegram.WebApp;
+          if (!tgApp || typeof tgApp.openInvoice !== "function") {
+            showPayError("Чек не создан: оплата Stars доступна только внутри Telegram.");
+            return;
           }
-          playUiSound("chest");
-          saveState();
-          updateHud();
-          renderShop();
-          rewardOverlay.classList.remove("open");
+
+          errBox.style.display = "none";
+          payBtn.disabled = true;
+          cancelBtn.disabled = true;
+          payBtn.textContent = "Создаём чек...";
+
+          let invoiceUrl = "";
+          try {
+            const resp = await fetch("/api/stars-invoice", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                playerId: currentPlayerId,
+                category: tabType,
+                itemId: item.id
+              })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || !data.ok || !data.invoiceUrl) {
+              showPayError(data.error || "Чек не создан. Покупка отклонена.");
+              return;
+            }
+            invoiceUrl = data.invoiceUrl;
+          } catch (e) {
+            showPayError("Не удалось связаться с сервером для создания чека. Покупка отклонена.");
+            return;
+          }
+
+          payBtn.textContent = "Ожидание оплаты...";
+          tgApp.openInvoice(invoiceUrl, (status) => {
+            if (status === "paid") {
+              const unlocked = tabType === "effects" ? state.unlockedEffects : (tabType === "skins" ? state.unlockedSkins : (tabType === "weapons" ? state.unlockedWeapons : (tabType === "clothes" ? state.unlockedClothes : state.unlockedPets)));
+              if (!unlocked.includes(item.id)) unlocked.push(item.id);
+              if (tabType === "effects") state.equippedEffect = item.id;
+              else if (tabType === "skins") state.equippedSkin = item.id;
+              else if (tabType === "weapons") state.equippedWeapon = item.id;
+              else if (tabType === "pets") state.equippedPet = item.id;
+              else {
+                if (item.slot === "hat") state.equippedHat = item.id;
+                else if (item.slot === "cape") state.equippedCape = item.id;
+                else if (item.slot === "jacket") state.equippedJacket = item.id;
+                else state.equippedPants = item.id;
+              }
+              playUiSound("chest");
+              saveState();
+              updateHud();
+              renderShop();
+              rewardOverlay.classList.remove("open");
+            } else {
+              showPayError("Оплата отменена или отклонена. Предмет не выдан.");
+            }
+          });
         });
         rewardOverlay.classList.add("open");
       }
